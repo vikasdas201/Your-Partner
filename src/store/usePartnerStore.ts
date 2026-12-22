@@ -12,6 +12,7 @@ interface PartnerState {
     queue: QueuedAction[];
     isSyncing: boolean;
     lastSyncError: string | null;
+    lastSyncedAt: string | null;
     setProfile: (profile: Profile | null) => void;
     setAssignedRoutes: (routes: Route[]) => void;
     setSelectedRoute: (route: Route | null) => void;
@@ -31,6 +32,7 @@ export const usePartnerStore = create<PartnerState>()(
             queue: [],
             isSyncing: false,
             lastSyncError: null,
+            lastSyncedAt: null,
 
             setProfile: (profile) => set({ profile }),
 
@@ -49,7 +51,7 @@ export const usePartnerStore = create<PartnerState>()(
 
             setHasHydrated: (hasHydrated) => set({ hasHydrated }),
 
-            // Preserve unsynced offline queue so pending field bills are never lost on logout
+            // Preserve unsynced offline queue so pending field actions are never lost on logout
             clearSession: () =>
                 set({
                     profile: null,
@@ -65,11 +67,12 @@ export const usePartnerStore = create<PartnerState>()(
                 })),
 
             flushQueue: async () => {
-                const { queue, isSyncing } = get();
-                if (isSyncing || queue.length === 0) return;
+                const { queue, isSyncing, profile } = get();
+                if (isSyncing || queue.length === 0 || !profile) return;
 
                 set({ isSyncing: true, lastSyncError: null });
                 const remaining: QueuedAction[] = [];
+                let syncedAny = false;
 
                 for (let i = 0; i < queue.length; i++) {
                     const item = queue[i];
@@ -94,7 +97,22 @@ export const usePartnerStore = create<PartnerState>()(
                                     longitude: item.payload.longitude,
                                 },
                             });
+                        } else if (item.type === 'RECORD_PAYMENT') {
+                            await apiRequest(`/api/bills/${item.payload.bill_id}/payments`, {
+                                method: 'POST',
+                                body: {
+                                    mode: item.payload.mode,
+                                    amount: item.payload.amount,
+                                    reference_no: item.payload.reference_no,
+                                },
+                            });
+                        } else if (item.type === 'UPDATE_BILL_STATUS') {
+                            await apiRequest(`/api/bills/${item.payload.bill_id}/status`, {
+                                method: 'PATCH',
+                                body: { status: item.payload.status },
+                            });
                         }
+                        syncedAny = true;
                     } catch (err) {
                         remaining.push(...queue.slice(i));
                         set({
@@ -105,7 +123,11 @@ export const usePartnerStore = create<PartnerState>()(
                     }
                 }
 
-                set({ queue: remaining, isSyncing: false });
+                set((state) => ({
+                    queue: remaining,
+                    isSyncing: false,
+                    lastSyncedAt: syncedAny ? new Date().toISOString() : state.lastSyncedAt,
+                }));
             },
         }),
         {
@@ -116,6 +138,7 @@ export const usePartnerStore = create<PartnerState>()(
                 assignedRoutes: state.assignedRoutes,
                 selectedRoute: state.selectedRoute,
                 queue: state.queue,
+                lastSyncedAt: state.lastSyncedAt,
             }),
             onRehydrateStorage: () => (state) => {
                 state?.setHasHydrated(true);

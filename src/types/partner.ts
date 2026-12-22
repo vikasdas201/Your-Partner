@@ -189,4 +189,24 @@ export type QueuedAction =
             longitude: number;
             captured_by: string;
         };
+    }
+    | {
+        id: string;
+        type: 'RECORD_PAYMENT';
+        createdAt: string;
+        payload: {
+            bill_id: string;
+            mode: PaymentMode;
+            amount: number;
+            reference_no?: string;
+        };
+    }
+    | {
+        id: string;
+        type: 'UPDATE_BILL_STATUS';
+        createdAt: string;
+        payload: {
+            bill_id: string;
+            status: 'confirmed' | 'dispatched' | 'delivered' | 'cancelled';
+        };
     };

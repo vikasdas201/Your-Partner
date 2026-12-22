@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { LightPalette } from '../constants/enterpriseTheme';
+import { useAutoSync } from '../hooks/useAutoSync';
 import {
     fetchSessionMe,
     hasStoredSession,
@@ -72,6 +73,11 @@ export default function RootLayout() {
         };
     }, [hasHydrated, clearSession, setAssignedRoutes, setProfile]);
 
+    const isAuthenticated = Boolean(profile);
+    const role = profile?.role ?? null;
+
+    useAutoSync(hasHydrated && isAuthReady && isAuthenticated);
+
     if (!hasHydrated || !isAuthReady) {
         return (
             <View style={styles.loadingContainer}>
@@ -84,9 +90,6 @@ export default function RootLayout() {
             </View>
         );
     }
-
-    const isAuthenticated = Boolean(profile);
-    const role = profile?.role ?? null;
 
     return (
         <>

@@ -17,10 +17,12 @@ import {
 import MapView, { Marker } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
+import { ApiError } from '../../lib/api';
 import { exportAndShareBillPdf } from '../../lib/billPdf';
 import {
     fetchBillDetail,
     formatCurrency,
+    generateClientSyncId,
     recordBillReturn,
     recordPayment,
     updateBillStatus,
@@ -34,6 +36,7 @@ export default function DeliveryStopScreen() {
     const router = useRouter();
     const { billId } = useLocalSearchParams<{ billId: string }>();
     const profile = usePartnerStore((state) => state.profile);
+    const enqueueAction = usePartnerStore((state) => state.enqueueAction);
 
     const [bill, setBill] = useState<BillDetail | null>(null);
     const [loading, setLoading] = useState(true);
@@ -136,7 +139,18 @@ export default function DeliveryStopScreen() {
             applyBill(updated);
             Alert.alert('Status Updated', `Bill marked as ${next.toUpperCase()}.`);
         } catch (err) {
-            Alert.alert('Update Failed', err instanceof Error ? err.message : 'Try again.');
+            if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+                Alert.alert('Update Failed', err.message);
+                return;
+            }
+            enqueueAction({
+                id: generateClientSyncId('status'),
+                type: 'UPDATE_BILL_STATUS',
+                createdAt: new Date().toISOString(),
+                payload: { bill_id: bill.id, status: next },
+            });
+            setBill({ ...bill, status: next });
+            Alert.alert('Saved Offline', `Status queued as ${next.toUpperCase()} for auto-sync.`);
         } finally {
             setUpdatingStatus(false);
         }
@@ -175,9 +189,27 @@ export default function DeliveryStopScreen() {
                     : `Collected ${formatCurrency(amount)}. Remaining due: ${formatCurrency(left)}.`
             );
         } catch (err) {
+            if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+                Alert.alert('Payment Failed', err.message);
+                return;
+            }
+            enqueueAction({
+                id: generateClientSyncId('pay'),
+                type: 'RECORD_PAYMENT',
+                createdAt: new Date().toISOString(),
+                payload: {
+                    bill_id: bill.id,
+                    mode,
+                    amount,
+                    reference_no: refNo.trim() || undefined,
+                },
+            });
+            const nextPaid = Number(bill.paid_amount) + amount;
+            applyBill({ ...bill, paid_amount: nextPaid });
+            setRefNo('');
             Alert.alert(
-                'Payment Failed',
-                err instanceof Error ? err.message : 'Unable to record payment.'
+                'Saved Offline',
+                `${formatCurrency(amount)} (${mode.toUpperCase()}) queued and will auto-sync when online.`
             );
         } finally {
             setSavingPay(false);
