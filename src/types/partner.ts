@@ -37,6 +37,58 @@ export interface BillLineInput {
     discount?: number;
 }
 
+export interface InventoryItem {
+    id: string;
+    sku: string;
+    name: string;
+    unit: string;
+    hsn_code: string | null;
+    gst_rate: number;
+    selling_price: number;
+    stock_qty: number;
+    reorder_level: number;
+}
+
+export interface BillResult {
+    bill_id: string;
+    bill_number: string;
+    grand_total: number;
+    status: string;
+}
+
+export interface BillSummary {
+    id: string;
+    bill_number: string;
+    route_id: string;
+    store_id: string;
+    store_name: string;
+    status: string;
+    subtotal: number;
+    cgst_total: number;
+    sgst_total: number;
+    discount_total: number;
+    grand_total: number;
+    paid_amount: number;
+    billed_at: string;
+    delivered_at: string | null;
+}
+
+export interface CreateStoreInput {
+    route_id: string;
+    name: string;
+    gstin?: string;
+    phone?: string;
+    address?: string;
+    latitude?: number;
+    longitude?: number;
+}
+
+export interface UpdateStoreAddressInput {
+    address: string;
+    latitude: number;
+    longitude: number;
+}
+
 export type QueuedAction =
     | {
         id: string;
