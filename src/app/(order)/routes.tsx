@@ -1,9 +1,10 @@
-import { Text, View } from 'react-native';
+import { RoleShell } from '../../components/RoleShell';
 
 export default function OrderBoyRoutes() {
     return (
-        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
-            <Text style={{ fontSize: 20, fontWeight: '700' }}>Order Boy Routes</Text>
-        </View>
+        <RoleShell
+            title="Order Boy Routes"
+            subtitle="Ready for Phase 4 — store onboarding, catalog & billing"
+        />
     );
 }

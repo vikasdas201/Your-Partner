@@ -11,13 +11,19 @@ import {
     TextInput,
     View,
 } from 'react-native';
+import {
+    AuthAccountError,
+    fetchProfileAndRoutes,
+    getHomeRouteForRole,
+    signOutAndClear,
+} from '../lib/auth';
 import { supabase } from '../lib/supabase';
 import { usePartnerStore } from '../store/usePartnerStore';
-import type { Profile } from '../types/partner';
 
 export default function LoginScreen() {
     const router = useRouter();
     const setProfile = usePartnerStore((state) => state.setProfile);
+    const setAssignedRoutes = usePartnerStore((state) => state.setAssignedRoutes);
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -43,38 +49,19 @@ export default function LoginScreen() {
                 throw authError ?? new Error('Unable to sign in.');
             }
 
-            // 2. Fetch user's role from public.profiles
-            const { data: profileData, error: profileError } = await supabase
-                .from('profiles')
-                .select('id, full_name, phone, role, is_active')
-                .eq('id', authData.user.id)
-                .single();
+            // 2. Fetch user's profile and assigned routes
+            const { profile, routes } = await fetchProfileAndRoutes(authData.user.id);
 
-            if (profileError) {
-                throw new Error(`Profile error: ${profileError.message}`);
-            }
-            if (!profileData) {
-                throw new Error(`No profile row for user ID: ${authData.user.id}`);
-            }
-            const profile = profileData as Profile;
-
-            if (!profile.is_active) {
-                await supabase.auth.signOut();
-                throw new Error('Your account is disabled. Contact the admin.');
-            }
-
-            // 3. Save profile in Zustand (persisted in AsyncStorage)
+            // 3. Save profile and routes in Zustand (persisted in AsyncStorage)
             setProfile(profile);
+            setAssignedRoutes(routes);
 
             // 4. Route based on role
-            if (profile.role === 'admin') {
-                router.replace('/(admin)/dashboard');
-            } else if (profile.role === 'order_boy') {
-                router.replace('/(order)/routes');
-            } else {
-                router.replace('/(delivery)/dispatch');
-            }
+            router.replace(getHomeRouteForRole(profile.role));
         } catch (err) {
+            if (err instanceof AuthAccountError) {
+                await signOutAndClear();
+            }
             Alert.alert(
                 'Login Failed',
                 err instanceof Error ? err.message : 'Something went wrong.'
@@ -99,7 +86,9 @@ export default function LoginScreen() {
                     placeholder="worker@yourpartner.com"
                     placeholderTextColor="#94a3b8"
                     autoCapitalize="none"
+                    autoCorrect={false}
                     keyboardType="email-address"
+                    returnKeyType="next"
                     value={email}
                     onChangeText={setEmail}
                 />
@@ -110,6 +99,8 @@ export default function LoginScreen() {
                     placeholder="Enter password"
                     placeholderTextColor="#94a3b8"
                     secureTextEntry
+                    returnKeyType="done"
+                    onSubmitEditing={handleLogin}
                     value={password}
                     onChangeText={setPassword}
                 />
@@ -120,7 +111,7 @@ export default function LoginScreen() {
                     disabled={loading}
                 >
                     {loading ? (
-                        <ActivityIndicator color="#ffffff" />
+                        <ActivityIndicator color="#0f172a" />
                     ) : (
                         <Text style={styles.buttonText}>Sign In</Text>
                     )}

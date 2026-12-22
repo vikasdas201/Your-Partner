@@ -8,6 +8,14 @@ export interface Profile {
     is_active: boolean;
 }
 
+export interface Route {
+    id: string;
+    route_code: string;
+    name: string;
+    assigned_order_boy: string | null;
+    assigned_delivery_boy: string | null;
+}
+
 export interface Store {
     id: string;
     route_id: string;

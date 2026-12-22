@@ -2,14 +2,21 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { supabase } from '../lib/supabase';
-import type { Profile, QueuedAction } from '../types/partner';
+import type { Profile, QueuedAction, Route } from '../types/partner';
 
 interface PartnerState {
     profile: Profile | null;
+    assignedRoutes: Route[];
+    selectedRoute: Route | null;
+    hasHydrated: boolean;
     queue: QueuedAction[];
     isSyncing: boolean;
     lastSyncError: string | null;
     setProfile: (profile: Profile | null) => void;
+    setAssignedRoutes: (routes: Route[]) => void;
+    setSelectedRoute: (route: Route | null) => void;
+    setHasHydrated: (hydrated: boolean) => void;
+    clearSession: () => void;
     enqueueAction: (action: QueuedAction) => void;
     flushQueue: () => Promise<void>;
 }
@@ -18,11 +25,37 @@ export const usePartnerStore = create<PartnerState>()(
     persist(
         (set, get) => ({
             profile: null,
+            assignedRoutes: [],
+            selectedRoute: null,
+            hasHydrated: false,
             queue: [],
             isSyncing: false,
             lastSyncError: null,
 
             setProfile: (profile) => set({ profile }),
+
+            setAssignedRoutes: (assignedRoutes) =>
+                set((state) => {
+                    const currentId = state.selectedRoute?.id;
+                    const stillValid = currentId
+                        ? assignedRoutes.find((r) => r.id === currentId) ?? null
+                        : null;
+                    const nextSelected =
+                        stillValid ?? (assignedRoutes.length === 1 ? assignedRoutes[0] : null);
+                    return { assignedRoutes, selectedRoute: nextSelected };
+                }),
+
+            setSelectedRoute: (selectedRoute) => set({ selectedRoute }),
+
+            setHasHydrated: (hasHydrated) => set({ hasHydrated }),
+
+            // Preserve unsynced offline queue so pending field bills are never lost on logout
+            clearSession: () =>
+                set({
+                    profile: null,
+                    assignedRoutes: [],
+                    selectedRoute: null,
+                }),
 
             enqueueAction: (action) =>
                 set((state) => ({
@@ -83,8 +116,13 @@ export const usePartnerStore = create<PartnerState>()(
             storage: createJSONStorage(() => AsyncStorage),
             partialize: (state) => ({
                 profile: state.profile,
+                assignedRoutes: state.assignedRoutes,
+                selectedRoute: state.selectedRoute,
                 queue: state.queue,
             }),
+            onRehydrateStorage: () => (state) => {
+                state?.setHasHydrated(true);
+            },
         }
     )
 );
