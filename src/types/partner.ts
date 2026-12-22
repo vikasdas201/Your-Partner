@@ -89,6 +89,83 @@ export interface UpdateStoreAddressInput {
     longitude: number;
 }
 
+export type PaymentMode = 'cash' | 'upi' | 'cheque' | 'credit';
+
+export interface BillItemDetail {
+    id: string;
+    inventory_id: string;
+    sku: string;
+    name: string;
+    unit: string;
+    hsn_code: string | null;
+    qty: number;
+    unit_price: number;
+    gst_rate: number;
+    tax_amount: number;
+    line_total: number;
+}
+
+export interface PaymentRecord {
+    id: string;
+    bill_id: string;
+    store_id: string;
+    collected_by: string;
+    mode: PaymentMode;
+    amount: number;
+    reference_no: string | null;
+    collected_at: string;
+}
+
+export interface BillDetail {
+    id: string;
+    bill_number: string;
+    route_id: string;
+    route_code: string;
+    route_name: string;
+    store_id: string;
+    store_name: string;
+    store_phone: string | null;
+    store_gstin: string | null;
+    store_address: string | null;
+    store_latitude: number | null;
+    store_longitude: number | null;
+    status: string;
+    subtotal: number;
+    cgst_total: number;
+    sgst_total: number;
+    discount_total: number;
+    grand_total: number;
+    paid_amount: number;
+    billed_at: string;
+    delivered_at: string | null;
+    items: BillItemDetail[];
+    payments: PaymentRecord[];
+}
+
+export interface SettlementPaymentRow {
+    id: string;
+    bill_number: string;
+    store_name: string;
+    mode: PaymentMode;
+    amount: number;
+    reference_no: string | null;
+    collected_at: string;
+}
+
+export interface SettlementSummary {
+    date: string;
+    delivered_count: number;
+    pending_bills_count: number;
+    cash_collected: number;
+    upi_collected: number;
+    cheque_collected: number;
+    credit_logged: number;
+    total_collected: number;
+    pending_due_total: number;
+    returns_qty: number;
+    payments: SettlementPaymentRow[];
+}
+
 export type QueuedAction =
     | {
         id: string;

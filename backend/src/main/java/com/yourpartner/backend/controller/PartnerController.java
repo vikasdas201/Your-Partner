@@ -1,12 +1,17 @@
 package com.yourpartner.backend.controller;
 
 import com.yourpartner.backend.dto.AuthDtos.RouteDto;
+import com.yourpartner.backend.dto.PartnerDtos.BillDetailDto;
 import com.yourpartner.backend.dto.PartnerDtos.BillResultDto;
 import com.yourpartner.backend.dto.PartnerDtos.BillSummaryDto;
 import com.yourpartner.backend.dto.PartnerDtos.CreateBillRequest;
 import com.yourpartner.backend.dto.PartnerDtos.CreateStoreRequest;
 import com.yourpartner.backend.dto.PartnerDtos.InventoryDto;
+import com.yourpartner.backend.dto.PartnerDtos.RecordPaymentRequest;
+import com.yourpartner.backend.dto.PartnerDtos.ReturnItemRequest;
+import com.yourpartner.backend.dto.PartnerDtos.SettlementSummaryDto;
 import com.yourpartner.backend.dto.PartnerDtos.StoreDto;
+import com.yourpartner.backend.dto.PartnerDtos.UpdateBillStatusRequest;
 import com.yourpartner.backend.dto.PartnerDtos.UpdateStoreAddressRequest;
 import com.yourpartner.backend.security.AuthPrincipal;
 import com.yourpartner.backend.service.PartnerService;
@@ -16,6 +21,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -74,5 +80,40 @@ public class PartnerController {
             @Valid @RequestBody CreateBillRequest request,
             @AuthenticationPrincipal AuthPrincipal principal) {
         return partnerService.createBillAndDeductStock(request, principal.userId());
+    }
+
+    @GetMapping("/bills/{billId}")
+    public BillDetailDto getBillDetail(@PathVariable UUID billId) {
+        return partnerService.getBillDetail(billId);
+    }
+
+    @PatchMapping("/bills/{billId}/status")
+    public BillDetailDto updateBillStatus(
+            @PathVariable UUID billId,
+            @Valid @RequestBody UpdateBillStatusRequest request,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return partnerService.updateBillStatus(billId, request, principal.userId());
+    }
+
+    @PostMapping("/bills/{billId}/payments")
+    @ResponseStatus(HttpStatus.CREATED)
+    public BillDetailDto recordPayment(
+            @PathVariable UUID billId,
+            @Valid @RequestBody RecordPaymentRequest request,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return partnerService.recordPayment(billId, request, principal.userId());
+    }
+
+    @PostMapping("/bills/{billId}/returns")
+    public BillDetailDto recordReturn(
+            @PathVariable UUID billId,
+            @Valid @RequestBody ReturnItemRequest request,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return partnerService.recordReturn(billId, request, principal.userId());
+    }
+
+    @GetMapping("/delivery/settlement")
+    public SettlementSummaryDto getDailySettlement(@AuthenticationPrincipal AuthPrincipal principal) {
+        return partnerService.getDailySettlement(principal.userId());
     }
 }

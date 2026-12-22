@@ -1,13 +1,21 @@
 package com.yourpartner.backend.service;
 
 import com.yourpartner.backend.dto.AuthDtos.RouteDto;
+import com.yourpartner.backend.dto.PartnerDtos.BillDetailDto;
+import com.yourpartner.backend.dto.PartnerDtos.BillItemDetailDto;
 import com.yourpartner.backend.dto.PartnerDtos.BillLineInput;
 import com.yourpartner.backend.dto.PartnerDtos.BillResultDto;
 import com.yourpartner.backend.dto.PartnerDtos.BillSummaryDto;
 import com.yourpartner.backend.dto.PartnerDtos.CreateBillRequest;
 import com.yourpartner.backend.dto.PartnerDtos.CreateStoreRequest;
 import com.yourpartner.backend.dto.PartnerDtos.InventoryDto;
+import com.yourpartner.backend.dto.PartnerDtos.PaymentDto;
+import com.yourpartner.backend.dto.PartnerDtos.RecordPaymentRequest;
+import com.yourpartner.backend.dto.PartnerDtos.ReturnItemRequest;
+import com.yourpartner.backend.dto.PartnerDtos.SettlementPaymentRowDto;
+import com.yourpartner.backend.dto.PartnerDtos.SettlementSummaryDto;
 import com.yourpartner.backend.dto.PartnerDtos.StoreDto;
+import com.yourpartner.backend.dto.PartnerDtos.UpdateBillStatusRequest;
 import com.yourpartner.backend.dto.PartnerDtos.UpdateStoreAddressRequest;
 import com.yourpartner.backend.exception.ApiException;
 import com.yourpartner.backend.security.AuthPrincipal;
@@ -15,8 +23,11 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneId;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.EmptyResultDataAccessException;
 import org.springframework.http.HttpStatus;
@@ -29,6 +40,11 @@ public class PartnerService {
 
     private static final BigDecimal HUNDRED = new BigDecimal("100");
     private static final BigDecimal TWO = new BigDecimal("2");
+    private static final Set<String> VALID_BILL_STATUSES =
+            Set.of("confirmed", "dispatched", "delivered", "cancelled");
+    private static final Set<String> VALID_PAYMENT_MODES =
+            Set.of("cash", "upi", "cheque", "credit");
+    private static final ZoneId IST = ZoneId.of("Asia/Kolkata");
 
     private final JdbcTemplate jdbc;
     private final AuthService authService;
@@ -272,6 +288,337 @@ public class PartnerService {
         }
 
         return new BillResultDto(billId, req.billNumber().trim(), grandTotal, "confirmed");
+    }
+
+    public BillDetailDto getBillDetail(UUID billId) {
+        List<BillItemDetailDto> items = jdbc.query(
+                """
+                SELECT bi.id, bi.inventory_id, i.sku, i.name, i.unit, i.hsn_code,
+                       bi.qty, bi.unit_price, bi.gst_rate, bi.tax_amount, bi.line_total
+                FROM public.bill_items bi
+                JOIN public.inventory i ON i.id = bi.inventory_id
+                WHERE bi.bill_id = ?
+                ORDER BY i.name ASC
+                """,
+                (rs, i) -> new BillItemDetailDto(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("inventory_id", UUID.class),
+                        rs.getString("sku"),
+                        rs.getString("name"),
+                        rs.getString("unit"),
+                        rs.getString("hsn_code"),
+                        rs.getInt("qty"),
+                        rs.getBigDecimal("unit_price"),
+                        rs.getBigDecimal("gst_rate"),
+                        rs.getBigDecimal("tax_amount"),
+                        rs.getBigDecimal("line_total")),
+                billId);
+
+        List<PaymentDto> payments = jdbc.query(
+                """
+                SELECT id, bill_id, store_id, collected_by, mode::text AS mode,
+                       amount, reference_no, collected_at
+                FROM public.payments
+                WHERE bill_id = ?
+                ORDER BY collected_at DESC
+                """,
+                (rs, i) -> new PaymentDto(
+                        rs.getObject("id", UUID.class),
+                        rs.getObject("bill_id", UUID.class),
+                        rs.getObject("store_id", UUID.class),
+                        rs.getObject("collected_by", UUID.class),
+                        rs.getString("mode"),
+                        rs.getBigDecimal("amount"),
+                        rs.getString("reference_no"),
+                        rs.getObject("collected_at", OffsetDateTime.class)),
+                billId);
+
+        try {
+            return jdbc.queryForObject(
+                    """
+                    SELECT b.id, b.bill_number, b.route_id, r.route_code, r.name AS route_name,
+                           b.store_id, s.name AS store_name, s.phone AS store_phone,
+                           s.gstin AS store_gstin, s.address AS store_address,
+                           s.latitude AS store_latitude, s.longitude AS store_longitude,
+                           b.status::text AS status, b.subtotal, b.cgst_total, b.sgst_total,
+                           b.discount_total, b.grand_total, b.paid_amount,
+                           b.billed_at, b.delivered_at
+                    FROM public.bills b
+                    JOIN public.routes r ON r.id = b.route_id
+                    JOIN public.stores s ON s.id = b.store_id
+                    WHERE b.id = ?
+                    """,
+                    (rs, i) -> new BillDetailDto(
+                            rs.getObject("id", UUID.class),
+                            rs.getString("bill_number"),
+                            rs.getObject("route_id", UUID.class),
+                            rs.getString("route_code"),
+                            rs.getString("route_name"),
+                            rs.getObject("store_id", UUID.class),
+                            rs.getString("store_name"),
+                            rs.getString("store_phone"),
+                            rs.getString("store_gstin"),
+                            rs.getString("store_address"),
+                            rs.getObject("store_latitude", Double.class),
+                            rs.getObject("store_longitude", Double.class),
+                            rs.getString("status"),
+                            rs.getBigDecimal("subtotal"),
+                            rs.getBigDecimal("cgst_total"),
+                            rs.getBigDecimal("sgst_total"),
+                            rs.getBigDecimal("discount_total"),
+                            rs.getBigDecimal("grand_total"),
+                            rs.getBigDecimal("paid_amount"),
+                            rs.getObject("billed_at", OffsetDateTime.class),
+                            rs.getObject("delivered_at", OffsetDateTime.class),
+                            items,
+                            payments),
+                    billId);
+        } catch (EmptyResultDataAccessException ex) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Bill not found");
+        }
+    }
+
+    @Transactional
+    public BillDetailDto updateBillStatus(
+            UUID billId, UpdateBillStatusRequest req, UUID callerId) {
+        String nextStatus = req.status().trim().toLowerCase();
+        if (!VALID_BILL_STATUSES.contains(nextStatus)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Unsupported bill status: " + nextStatus);
+        }
+
+        int updated;
+        if ("delivered".equals(nextStatus)) {
+            updated = jdbc.update(
+                    """
+                    UPDATE public.bills
+                    SET status = 'delivered'::bill_status,
+                        delivered_by = ?,
+                        delivered_at = COALESCE(delivered_at, NOW())
+                    WHERE id = ?
+                    """,
+                    callerId, billId);
+        } else {
+            updated = jdbc.update(
+                    "UPDATE public.bills SET status = ?::bill_status WHERE id = ?",
+                    nextStatus, billId);
+        }
+
+        if (updated == 0) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Bill not found");
+        }
+        return getBillDetail(billId);
+    }
+
+    @Transactional
+    public BillDetailDto recordPayment(UUID billId, RecordPaymentRequest req, UUID callerId) {
+        String mode = req.mode().trim().toLowerCase();
+        if (!VALID_PAYMENT_MODES.contains(mode)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Invalid payment mode: " + mode);
+        }
+
+        record LockedBill(UUID storeId, BigDecimal grandTotal, BigDecimal paidAmount, String status) {
+        }
+
+        LockedBill bill;
+        try {
+            bill = jdbc.queryForObject(
+                    """
+                    SELECT store_id, grand_total, paid_amount, status::text AS status
+                    FROM public.bills
+                    WHERE id = ?
+                    FOR UPDATE
+                    """,
+                    (rs, i) -> new LockedBill(
+                            rs.getObject("store_id", UUID.class),
+                            rs.getBigDecimal("grand_total"),
+                            rs.getBigDecimal("paid_amount"),
+                            rs.getString("status")),
+                    billId);
+        } catch (EmptyResultDataAccessException ex) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Bill not found");
+        }
+
+        if (bill == null || "cancelled".equals(bill.status())) {
+            throw new ApiException(HttpStatus.CONFLICT, "Cannot collect payment on a cancelled bill");
+        }
+
+        BigDecimal remaining = bill.grandTotal().subtract(bill.paidAmount());
+        if (remaining.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ApiException(HttpStatus.CONFLICT, "Bill is already fully settled");
+        }
+        if (req.amount().compareTo(remaining) > 0) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Amount exceeds remaining balance of ₹" + remaining.setScale(2, RoundingMode.HALF_UP));
+        }
+
+        jdbc.update(
+                """
+                INSERT INTO public.payments (bill_id, store_id, collected_by, mode, amount, reference_no)
+                VALUES (?, ?, ?, ?::payment_mode, ?, ?)
+                """,
+                billId, bill.storeId(), callerId, mode, req.amount(), blankToNull(req.referenceNo()));
+
+        BigDecimal nextPaid = bill.paidAmount().add(req.amount());
+        boolean fullyPaid = nextPaid.compareTo(bill.grandTotal()) >= 0;
+
+        jdbc.update(
+                """
+                UPDATE public.bills
+                SET paid_amount = ?,
+                    delivered_by = COALESCE(delivered_by, ?),
+                    delivered_at = CASE WHEN ? THEN COALESCE(delivered_at, NOW()) ELSE delivered_at END,
+                    status = CASE
+                        WHEN ? THEN 'delivered'::bill_status
+                        WHEN status = 'confirmed'::bill_status THEN 'dispatched'::bill_status
+                        ELSE status
+                    END
+                WHERE id = ?
+                """,
+                nextPaid, callerId, fullyPaid, fullyPaid, billId);
+
+        // Reduce store credit balance only for actual money collected (cash/upi/cheque)
+        if (!"credit".equals(mode)) {
+            jdbc.update(
+                    "UPDATE public.stores SET credit_balance = GREATEST(credit_balance - ?, 0) WHERE id = ?",
+                    req.amount(), bill.storeId());
+        }
+
+        return getBillDetail(billId);
+    }
+
+    @Transactional
+    public BillDetailDto recordReturn(UUID billId, ReturnItemRequest req, UUID callerId) {
+        Integer billedQty = jdbc.query(
+                """
+                SELECT COALESCE(SUM(qty), 0)
+                FROM public.bill_items
+                WHERE bill_id = ? AND inventory_id = ?
+                """,
+                rs -> rs.next() ? rs.getInt(1) : 0,
+                billId, req.inventoryId());
+
+        if (billedQty == null || billedQty <= 0) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Item not found on this bill");
+        }
+        if (req.qty() > billedQty) {
+            throw new ApiException(
+                    HttpStatus.BAD_REQUEST,
+                    "Return quantity exceeds billed quantity (" + billedQty + ")");
+        }
+
+        Integer currentStock;
+        try {
+            currentStock = jdbc.queryForObject(
+                    "SELECT stock_qty FROM public.inventory WHERE id = ? FOR UPDATE",
+                    Integer.class,
+                    req.inventoryId());
+        } catch (EmptyResultDataAccessException ex) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Inventory item not found");
+        }
+
+        int nextStock = (currentStock == null ? 0 : currentStock) + req.qty();
+        jdbc.update(
+                "UPDATE public.inventory SET stock_qty = ?, updated_at = NOW() WHERE id = ?",
+                nextStock, req.inventoryId());
+
+        jdbc.update(
+                """
+                INSERT INTO public.stock_transactions (inventory_id, txn_type, qty_change, balance_after, reference_type, reference_id, created_by)
+                VALUES (?, 'return_in'::stock_txn_type, ?, ?, 'bill', ?, ?)
+                """,
+                req.inventoryId(), req.qty(), nextStock, billId, callerId);
+
+        return getBillDetail(billId);
+    }
+
+    public SettlementSummaryDto getDailySettlement(UUID callerId) {
+        String today = LocalDate.now(IST).toString();
+
+        List<SettlementPaymentRowDto> payments = jdbc.query(
+                """
+                SELECT p.id, b.bill_number, s.name AS store_name, p.mode::text AS mode,
+                       p.amount, p.reference_no, p.collected_at
+                FROM public.payments p
+                JOIN public.bills b ON b.id = p.bill_id
+                JOIN public.stores s ON s.id = p.store_id
+                WHERE p.collected_by = ?
+                  AND DATE(p.collected_at AT TIME ZONE 'Asia/Kolkata') = DATE(NOW() AT TIME ZONE 'Asia/Kolkata')
+                ORDER BY p.collected_at DESC
+                """,
+                (rs, i) -> new SettlementPaymentRowDto(
+                        rs.getObject("id", UUID.class),
+                        rs.getString("bill_number"),
+                        rs.getString("store_name"),
+                        rs.getString("mode"),
+                        rs.getBigDecimal("amount"),
+                        rs.getString("reference_no"),
+                        rs.getObject("collected_at", OffsetDateTime.class)),
+                callerId);
+
+        BigDecimal cash = BigDecimal.ZERO;
+        BigDecimal upi = BigDecimal.ZERO;
+        BigDecimal cheque = BigDecimal.ZERO;
+        BigDecimal credit = BigDecimal.ZERO;
+        for (SettlementPaymentRowDto row : payments) {
+            switch (row.mode()) {
+                case "cash" -> cash = cash.add(row.amount());
+                case "upi" -> upi = upi.add(row.amount());
+                case "cheque" -> cheque = cheque.add(row.amount());
+                default -> credit = credit.add(row.amount());
+            }
+        }
+        BigDecimal totalCollected = cash.add(upi).add(cheque);
+
+        Integer deliveredCount = jdbc.queryForObject(
+                """
+                SELECT COUNT(*)::int
+                FROM public.bills
+                WHERE delivered_by = ?
+                  AND status = 'delivered'::bill_status
+                  AND DATE(delivered_at AT TIME ZONE 'Asia/Kolkata') = DATE(NOW() AT TIME ZONE 'Asia/Kolkata')
+                """,
+                Integer.class,
+                callerId);
+
+        record PendingTotals(int count, BigDecimal due) {
+        }
+        PendingTotals pending = jdbc.queryForObject(
+                """
+                SELECT COUNT(*)::int AS cnt,
+                       COALESCE(SUM(grand_total - paid_amount), 0) AS due
+                FROM public.bills b
+                JOIN public.routes r ON r.id = b.route_id
+                WHERE (r.assigned_delivery_boy = ? OR b.delivered_by = ?)
+                  AND b.status <> 'cancelled'::bill_status
+                  AND b.grand_total > b.paid_amount
+                """,
+                (rs, i) -> new PendingTotals(rs.getInt("cnt"), rs.getBigDecimal("due")),
+                callerId, callerId);
+
+        Integer returnsQty = jdbc.queryForObject(
+                """
+                SELECT COALESCE(SUM(qty_change), 0)::int
+                FROM public.stock_transactions
+                WHERE created_by = ?
+                  AND txn_type = 'return_in'::stock_txn_type
+                  AND DATE(created_at AT TIME ZONE 'Asia/Kolkata') = DATE(NOW() AT TIME ZONE 'Asia/Kolkata')
+                """,
+                Integer.class,
+                callerId);
+
+        return new SettlementSummaryDto(
+                today,
+                deliveredCount == null ? 0 : deliveredCount,
+                pending == null ? 0 : pending.count(),
+                cash,
+                upi,
+                cheque,
+                credit,
+                totalCollected,
+                pending == null ? BigDecimal.ZERO : pending.due(),
+                returnsQty == null ? 0 : returnsQty,
+                payments);
     }
 
     private StoreDto mapStore(ResultSet rs, int rowNum) throws SQLException {

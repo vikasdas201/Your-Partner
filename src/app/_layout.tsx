@@ -114,6 +114,8 @@ export default function RootLayout() {
                     redirectTo="index"
                 >
                     <Stack.Screen name="(delivery)/dispatch" />
+                    <Stack.Screen name="(delivery)/stop" />
+                    <Stack.Screen name="(delivery)/settlement" />
                 </Stack.Protected>
             </Stack>
         </>

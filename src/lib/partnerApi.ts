@@ -1,10 +1,13 @@
 import type {
+    BillDetail,
     BillLineInput,
     BillResult,
     BillSummary,
     CreateStoreInput,
     InventoryItem,
+    PaymentMode,
     Route,
+    SettlementSummary,
     Store,
     UpdateStoreAddressInput,
 } from '../types/partner';
@@ -56,6 +59,44 @@ export function createBill(input: CreateBillInput): Promise<BillResult> {
         method: 'POST',
         body: input,
     });
+}
+
+export function fetchBillDetail(billId: string): Promise<BillDetail> {
+    return apiRequest<BillDetail>(`/api/bills/${billId}`);
+}
+
+export function updateBillStatus(
+    billId: string,
+    status: 'confirmed' | 'dispatched' | 'delivered' | 'cancelled'
+): Promise<BillDetail> {
+    return apiRequest<BillDetail>(`/api/bills/${billId}/status`, {
+        method: 'PATCH',
+        body: { status },
+    });
+}
+
+export function recordPayment(
+    billId: string,
+    input: { mode: PaymentMode; amount: number; reference_no?: string }
+): Promise<BillDetail> {
+    return apiRequest<BillDetail>(`/api/bills/${billId}/payments`, {
+        method: 'POST',
+        body: input,
+    });
+}
+
+export function recordBillReturn(
+    billId: string,
+    input: { inventory_id: string; qty: number }
+): Promise<BillDetail> {
+    return apiRequest<BillDetail>(`/api/bills/${billId}/returns`, {
+        method: 'POST',
+        body: input,
+    });
+}
+
+export function fetchDailySettlement(): Promise<SettlementSummary> {
+    return apiRequest<SettlementSummary>('/api/delivery/settlement');
 }
 
 export function generateBillNumber(): string {
