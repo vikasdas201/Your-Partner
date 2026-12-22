@@ -19,6 +19,7 @@ interface PartnerState {
     setHasHydrated: (hydrated: boolean) => void;
     clearSession: () => void;
     enqueueAction: (action: QueuedAction) => void;
+    clearQueue: () => void;
     flushQueue: () => Promise<void>;
 }
 
@@ -65,6 +66,8 @@ export const usePartnerStore = create<PartnerState>()(
                         ? state.queue
                         : [...state.queue, action],
                 })),
+
+            clearQueue: () => set({ queue: [], lastSyncError: null }),
 
             flushQueue: async () => {
                 const { queue, isSyncing, profile } = get();

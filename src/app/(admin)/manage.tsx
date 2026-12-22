@@ -14,6 +14,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AdminTabBar } from '../../components/AdminTabBar';
 import { DarkPalette } from '../../constants/enterpriseTheme';
 import {
     type StaffMember,
@@ -307,6 +308,7 @@ export default function AdminManageScreen() {
                     </View>
                 </View>
             </Modal>
+            <AdminTabBar active="manage" />
         </SafeAreaView>
     );
 }

@@ -43,6 +43,30 @@ export async function fetchSessionMe(): Promise<MePayload> {
     };
 }
 
+export async function updateMyProfile(input: {
+    full_name: string;
+    phone?: string;
+}): Promise<MePayload> {
+    const data = await apiRequest<MePayload>('/api/auth/me', {
+        method: 'PATCH',
+        body: input,
+    });
+    return {
+        profile: data.profile,
+        routes: data.routes ?? [],
+    };
+}
+
+export async function changeMyPassword(input: {
+    current_password: string;
+    new_password: string;
+}): Promise<void> {
+    await apiRequest('/api/auth/change-password', {
+        method: 'POST',
+        body: input,
+    });
+}
+
 export async function hasStoredSession(): Promise<boolean> {
     const tokens = await loadTokens();
     return Boolean(tokens?.accessToken && tokens?.refreshToken);

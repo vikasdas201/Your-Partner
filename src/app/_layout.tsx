@@ -101,6 +101,10 @@ export default function RootLayout() {
                     <Stack.Screen name="login" />
                 </Stack.Protected>
 
+                <Stack.Protected guard={isAuthenticated} redirectTo="index">
+                    <Stack.Screen name="profile" />
+                </Stack.Protected>
+
                 <Stack.Protected guard={isAuthenticated && role === 'admin'} redirectTo="index">
                     <Stack.Screen name="(admin)/dashboard" />
                     <Stack.Screen name="(admin)/inventory" />

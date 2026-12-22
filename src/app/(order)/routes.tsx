@@ -142,17 +142,12 @@ export default function OrderBoyRoutesScreen() {
                         <Text style={styles.title}>{profile?.full_name ?? 'Order Boy'}</Text>
                     </View>
                     <Pressable
-                        style={[styles.avatarButton, signingOut && styles.disabled]}
-                        onPress={handleSignOut}
-                        disabled={signingOut}
+                        style={styles.avatarButton}
+                        onPress={() => router.push('/profile')}
                     >
-                        {signingOut ? (
-                            <ActivityIndicator size="small" color="#ffffff" />
-                        ) : (
-                            <Text style={styles.avatarText}>
-                                {getInitials(profile?.full_name)}
-                            </Text>
-                        )}
+                        <Text style={styles.avatarText}>
+                            {getInitials(profile?.full_name)}
+                        </Text>
                     </Pressable>
                 </View>
 
@@ -306,6 +301,12 @@ export default function OrderBoyRoutesScreen() {
                     onPress={() => router.push('/(order)/bills')}
                 >
                     <Text style={styles.tabText}>Bills</Text>
+                </Pressable>
+                <Pressable
+                    style={styles.tabItem}
+                    onPress={() => router.push('/profile')}
+                >
+                    <Text style={styles.tabText}>Profile</Text>
                 </Pressable>
             </View>
         </SafeAreaView>

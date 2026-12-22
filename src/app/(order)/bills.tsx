@@ -13,7 +13,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
-import { fetchBillsByRoute, formatCurrency } from '../../lib/partnerApi';
+import { exportAndShareBillPdf } from '../../lib/billPdf';
+import {
+    fetchBillDetail,
+    fetchBillsByRoute,
+    formatCurrency,
+} from '../../lib/partnerApi';
 import { usePartnerStore } from '../../store/usePartnerStore';
 import type { BillSummary } from '../../types/partner';
 
@@ -21,6 +26,7 @@ type BillFilter = 'all' | 'pending' | 'paid';
 
 export default function OrderBoyBillsScreen() {
     const router = useRouter();
+    const profile = usePartnerStore((state) => state.profile);
     const selectedRoute = usePartnerStore((state) => state.selectedRoute);
     const queue = usePartnerStore((state) => state.queue);
     const isSyncing = usePartnerStore((state) => state.isSyncing);
@@ -31,6 +37,7 @@ export default function OrderBoyBillsScreen() {
     const [filter, setFilter] = useState<BillFilter>('all');
     const [loading, setLoading] = useState(Boolean(selectedRoute));
     const [error, setError] = useState<string | null>(null);
+    const [exportingId, setExportingId] = useState<string | null>(null);
 
     const loadBills = useCallback(async () => {
         if (!selectedRoute) {
@@ -79,6 +86,48 @@ export default function OrderBoyBillsScreen() {
             return filter === 'pending' ? pending > 0 : pending === 0;
         });
     }, [bills, filter]);
+
+    const handleExportBill = async (billId: string) => {
+        setExportingId(billId);
+        try {
+            const detail = await fetchBillDetail(billId);
+            await exportAndShareBillPdf({
+                billNumber: detail.bill_number,
+                billedAt: new Date(detail.billed_at).toLocaleString(),
+                routeCode: detail.route_code,
+                routeName: detail.route_name,
+                storeName: detail.store_name,
+                storePhone: detail.store_phone,
+                storeGstin: detail.store_gstin,
+                storeAddress: detail.store_address,
+                salespersonName: profile?.full_name ?? 'Order Boy',
+                subtotal: Number(detail.subtotal),
+                discountTotal: Number(detail.discount_total),
+                cgstTotal: Number(detail.cgst_total),
+                sgstTotal: Number(detail.sgst_total),
+                grandTotal: Number(detail.grand_total),
+                lines: detail.items.map((it) => ({
+                    name: it.name,
+                    sku: it.sku,
+                    hsnCode: it.hsn_code,
+                    qty: it.qty,
+                    unit: it.unit,
+                    unitPrice: Number(it.unit_price),
+                    gstRate: Number(it.gst_rate),
+                    discount: 0,
+                    lineTax: Number(it.tax_amount),
+                    lineTotal: Number(it.line_total),
+                })),
+            });
+        } catch (err) {
+            Alert.alert(
+                'PDF Export Failed',
+                err instanceof Error ? err.message : 'Unable to export bill PDF.'
+            );
+        } finally {
+            setExportingId(null);
+        }
+    };
 
     const handleUploadAll = async () => {
         await flushQueue();
@@ -189,8 +238,13 @@ export default function OrderBoyBillsScreen() {
                         0
                     );
                     const isPaid = pending === 0;
+                    const isExporting = exportingId === item.id;
                     return (
-                        <View style={styles.billCard}>
+                        <Pressable
+                            style={styles.billCard}
+                            onPress={() => handleExportBill(item.id)}
+                            disabled={Boolean(exportingId)}
+                        >
                             <View style={styles.billHeader}>
                                 <Text style={styles.billNo}>{item.bill_number}</Text>
                                 <Text
@@ -210,11 +264,18 @@ export default function OrderBoyBillsScreen() {
                                     {formatCurrency(item.grand_total)}
                                 </Text>
                             </View>
-                            <Text style={styles.dateText}>
-                                {item.status.toUpperCase()} ·{' '}
-                                {new Date(item.billed_at).toLocaleString()}
-                            </Text>
-                        </View>
+                            <View style={styles.billHeader}>
+                                <Text style={styles.dateText}>
+                                    {item.status.toUpperCase()} ·{' '}
+                                    {new Date(item.billed_at).toLocaleString()}
+                                </Text>
+                                {isExporting ? (
+                                    <ActivityIndicator size="small" color={LightPalette.primary} />
+                                ) : (
+                                    <Text style={styles.pdfHint}>Share PDF →</Text>
+                                )}
+                            </View>
+                        </Pressable>
                     );
                 }}
             />
@@ -350,6 +411,7 @@ const styles = StyleSheet.create({
         fontVariant: ['tabular-nums'],
     },
     dateText: { color: LightPalette.textFaint, fontSize: 11 },
+    pdfHint: { color: LightPalette.primaryText, fontSize: 11, fontWeight: '700' },
     bottomSyncBar: {
         marginHorizontal: 16,
         marginBottom: 20,

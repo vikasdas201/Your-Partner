@@ -3,7 +3,6 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     Pressable,
     RefreshControl,
     ScrollView,
@@ -12,9 +11,9 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AdminTabBar } from '../../components/AdminTabBar';
 import { DarkPalette } from '../../constants/enterpriseTheme';
 import { type AdminOverview, getAdminOverview } from '../../lib/adminApi';
-import { signOutAndClear } from '../../lib/auth';
 import { formatCurrency } from '../../lib/partnerApi';
 import { usePartnerStore } from '../../store/usePartnerStore';
 
@@ -25,7 +24,6 @@ export default function AdminDashboardScreen() {
     const [data, setData] = useState<AdminOverview | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
-    const [signingOut, setSigningOut] = useState(false);
 
     const reload = useCallback(async () => {
         setLoading(true);
@@ -60,17 +58,6 @@ export default function AdminDashboardScreen() {
         };
     }, []);
 
-    const handleSignOut = async () => {
-        setSigningOut(true);
-        try {
-            await signOutAndClear();
-        } catch (err) {
-            Alert.alert('Sign Out Failed', err instanceof Error ? err.message : 'Try again.');
-        } finally {
-            setSigningOut(false);
-        }
-    };
-
     const maxSale = Math.max(
         ...(data?.last_7_days.map((d) => Number(d.gross_sales)) ?? [1]),
         1
@@ -95,15 +82,10 @@ export default function AdminDashboardScreen() {
                         <Text style={styles.title}>{profile?.full_name ?? 'Overview'}</Text>
                     </View>
                     <Pressable
-                        style={[styles.logoutBtn, signingOut && styles.disabled]}
-                        onPress={handleSignOut}
-                        disabled={signingOut}
+                        style={styles.logoutBtn}
+                        onPress={() => router.push('/profile')}
                     >
-                        {signingOut ? (
-                            <ActivityIndicator size="small" color={DarkPalette.text} />
-                        ) : (
-                            <Text style={styles.logoutText}>Sign Out</Text>
-                        )}
+                        <Text style={styles.logoutText}>Profile</Text>
                     </Pressable>
                 </View>
 
@@ -234,29 +216,7 @@ export default function AdminDashboardScreen() {
                 ) : null}
             </ScrollView>
 
-            <View style={styles.tabBar}>
-                <Pressable style={[styles.tabItem, styles.tabActive]}>
-                    <Text style={styles.tabTextActive}>Overview</Text>
-                </Pressable>
-                <Pressable
-                    style={styles.tabItem}
-                    onPress={() => router.push('/(admin)/inventory')}
-                >
-                    <Text style={styles.tabText}>Inventory</Text>
-                </Pressable>
-                <Pressable
-                    style={styles.tabItem}
-                    onPress={() => router.push('/(admin)/reports')}
-                >
-                    <Text style={styles.tabText}>Reports</Text>
-                </Pressable>
-                <Pressable
-                    style={styles.tabItem}
-                    onPress={() => router.push('/(admin)/manage')}
-                >
-                    <Text style={styles.tabText}>Team</Text>
-                </Pressable>
-            </View>
+            <AdminTabBar active="dashboard" />
         </SafeAreaView>
     );
 }

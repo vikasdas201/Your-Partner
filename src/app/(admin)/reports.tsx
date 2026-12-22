@@ -11,6 +11,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AdminTabBar } from '../../components/AdminTabBar';
 import { DarkPalette } from '../../constants/enterpriseTheme';
 import { type AdminReports, getAdminReports } from '../../lib/adminApi';
 import { formatCurrency } from '../../lib/partnerApi';
@@ -169,6 +170,7 @@ export default function AdminReportsScreen() {
                     ))
                 )}
             </ScrollView>
+            <AdminTabBar active="reports" />
         </SafeAreaView>
     );
 }

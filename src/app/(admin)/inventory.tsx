@@ -17,6 +17,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { AdminTabBar } from '../../components/AdminTabBar';
 import { DarkPalette } from '../../constants/enterpriseTheme';
 import {
     type AdminInventoryItem,
@@ -339,6 +340,7 @@ export default function AdminInventoryScreen() {
                     </View>
                 </KeyboardAvoidingView>
             </Modal>
+            <AdminTabBar active="inventory" />
         </SafeAreaView>
     );
 }

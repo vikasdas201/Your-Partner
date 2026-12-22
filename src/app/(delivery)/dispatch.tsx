@@ -3,7 +3,6 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
-    Alert,
     FlatList,
     Pressable,
     RefreshControl,
@@ -14,7 +13,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
-import { signOutAndClear } from '../../lib/auth';
 import {
     fetchBillsByRoute,
     fetchRoutes,
@@ -43,7 +41,6 @@ export default function DeliveryBoyDispatchScreen() {
     const [filter, setFilter] = useState<DispatchFilter>('open');
     const [loading, setLoading] = useState(Boolean(selectedRoute));
     const [error, setError] = useState<string | null>(null);
-    const [signingOut, setSigningOut] = useState(false);
 
     const refreshData = useCallback(async () => {
         setLoading(true);
@@ -114,17 +111,6 @@ export default function DeliveryBoyDispatchScreen() {
             .finally(() => setLoading(false));
     };
 
-    const handleSignOut = async () => {
-        setSigningOut(true);
-        try {
-            await signOutAndClear();
-        } catch (err) {
-            Alert.alert('Sign Out Failed', err instanceof Error ? err.message : 'Try again.');
-        } finally {
-            setSigningOut(false);
-        }
-    };
-
     const stats = useMemo(() => {
         let delivered = 0;
         let open = 0;
@@ -160,17 +146,12 @@ export default function DeliveryBoyDispatchScreen() {
                     <Text style={styles.title}>{profile?.full_name ?? 'Delivery Boy'}</Text>
                 </View>
                 <Pressable
-                    style={[styles.avatarButton, signingOut && styles.disabled]}
-                    onPress={handleSignOut}
-                    disabled={signingOut}
+                    style={styles.avatarButton}
+                    onPress={() => router.push('/profile')}
                 >
-                    {signingOut ? (
-                        <ActivityIndicator size="small" color="#ffffff" />
-                    ) : (
-                        <Text style={styles.avatarText}>
-                            {getInitials(profile?.full_name)}
-                        </Text>
-                    )}
+                    <Text style={styles.avatarText}>
+                        {getInitials(profile?.full_name)}
+                    </Text>
                 </Pressable>
             </View>
 
@@ -363,6 +344,12 @@ export default function DeliveryBoyDispatchScreen() {
                     onPress={() => router.push('/(delivery)/settlement')}
                 >
                     <Text style={styles.tabText}>Settlement</Text>
+                </Pressable>
+                <Pressable
+                    style={styles.tabItem}
+                    onPress={() => router.push('/profile')}
+                >
+                    <Text style={styles.tabText}>Profile</Text>
                 </Pressable>
             </View>
         </SafeAreaView>

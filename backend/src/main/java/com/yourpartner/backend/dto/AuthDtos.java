@@ -49,4 +49,18 @@ public final class AuthDtos {
             ProfileDto profile,
             List<RouteDto> routes) {
     }
+
+    public record UpdateProfileRequest(
+            @NotBlank(message = "Full name is required")
+            @JsonProperty("full_name") String fullName,
+            String phone) {
+    }
+
+    public record ChangePasswordRequest(
+            @NotBlank(message = "Current password is required")
+            @JsonProperty("current_password") String currentPassword,
+            @NotBlank(message = "New password is required")
+            @jakarta.validation.constraints.Size(min = 6, message = "New password must be at least 6 characters")
+            @JsonProperty("new_password") String newPassword) {
+    }
 }

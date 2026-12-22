@@ -109,6 +109,38 @@ public class AuthService {
         return new MeResponse(profile, routes);
     }
 
+    public MeResponse updateProfile(UUID userId, String fullName, String phone) {
+        String cleanPhone = (phone == null || phone.isBlank()) ? null : phone.trim();
+        int updated = jdbc.update(
+                "UPDATE public.profiles SET full_name = ?, phone = ? WHERE id = ?",
+                fullName.trim(), cleanPhone, userId);
+        if (updated == 0) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Profile not found");
+        }
+        return me(userId);
+    }
+
+    public void changePassword(UUID userId, String currentPassword, String newPassword) {
+        String storedHash;
+        try {
+            storedHash = jdbc.queryForObject(
+                    "SELECT password_hash FROM public.auth_credentials WHERE user_id = ?",
+                    String.class,
+                    userId);
+        } catch (EmptyResultDataAccessException ex) {
+            throw new ApiException(HttpStatus.NOT_FOUND, "Credentials not found");
+        }
+
+        if (storedHash == null || !passwordEncoder.matches(currentPassword, storedHash)) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+        }
+
+        String nextHash = passwordEncoder.encode(newPassword);
+        jdbc.update(
+                "UPDATE public.auth_credentials SET password_hash = ? WHERE user_id = ?",
+                nextHash, userId);
+    }
+
     public ProfileDto fetchActiveProfile(UUID userId) {
         ProfileDto profile;
         try {
