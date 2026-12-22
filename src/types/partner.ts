@@ -1,0 +1,55 @@
+export type UserRole = 'admin' | 'order_boy' | 'delivery_boy';
+
+export interface Profile {
+    id: string;
+    full_name: string;
+    phone: string | null;
+    role: UserRole;
+    is_active: boolean;
+}
+
+export interface Store {
+    id: string;
+    route_id: string;
+    name: string;
+    gstin: string | null;
+    phone: string | null;
+    address: string | null;
+    latitude: number | null;
+    longitude: number | null;
+    credit_balance: number;
+    address_verified: boolean;
+    address_captured_by: string | null;
+    address_captured_at: string | null;
+}
+
+export interface BillLineInput {
+    inventory_id: string;
+    qty: number;
+    discount?: number;
+}
+
+export type QueuedAction =
+    | {
+        id: string;
+        type: 'CREATE_BILL';
+        createdAt: string;
+        payload: {
+            bill_number: string;
+            route_id: string;
+            store_id: string;
+            items: BillLineInput[];
+        };
+    }
+    | {
+        id: string;
+        type: 'CAPTURE_STORE_ADDRESS';
+        createdAt: string;
+        payload: {
+            store_id: string;
+            address: string;
+            latitude: number;
+            longitude: number;
+            captured_by: string;
+        };
+    };
