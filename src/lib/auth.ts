@@ -1,61 +1,58 @@
 import { usePartnerStore } from '../store/usePartnerStore';
 import type { Profile, Route } from '../types/partner';
-import { supabase } from './supabase';
+import {
+    ApiError,
+    type AuthResponsePayload,
+    apiRequest,
+    clearTokens,
+    loadTokens,
+    saveTokens,
+} from './api';
 
-export class AuthAccountError extends Error {
-    constructor(message: string) {
-        super(message);
-        this.name = 'AuthAccountError';
-    }
+export interface MePayload {
+    profile: Profile;
+    routes: Route[];
 }
 
-export async function fetchProfileAndRoutes(
-    userId: string
+export async function loginWithPassword(
+    email: string,
+    password: string
 ): Promise<{ profile: Profile; routes: Route[] }> {
-    const { data: profileData, error: profileError } = await supabase
-        .from('profiles')
-        .select('id, full_name, phone, role, is_active')
-        .eq('id', userId)
-        .single();
+    const data = await apiRequest<AuthResponsePayload>('/api/auth/login', {
+        method: 'POST',
+        body: { email, password },
+        auth: false,
+    });
 
-    if (profileError) {
-        if (profileError.code === 'PGRST116') {
-            throw new AuthAccountError(`No profile row found for user ID: ${userId}`);
-        }
-        throw new Error(`Profile error: ${profileError.message}`);
-    }
-
-    if (!profileData) {
-        throw new AuthAccountError(`No profile row found for user ID: ${userId}`);
-    }
-
-    const profile = profileData as Profile;
-
-    if (!profile.is_active) {
-        throw new AuthAccountError('Your account is disabled. Contact the admin.');
-    }
-
-    let routesQuery = supabase
-        .from('routes')
-        .select('id, route_code, name, assigned_order_boy, assigned_delivery_boy')
-        .order('route_code', { ascending: true });
-
-    if (profile.role === 'order_boy') {
-        routesQuery = routesQuery.eq('assigned_order_boy', profile.id);
-    } else if (profile.role === 'delivery_boy') {
-        routesQuery = routesQuery.eq('assigned_delivery_boy', profile.id);
-    }
-
-    const { data: routesData, error: routesError } = await routesQuery;
-
-    if (routesError) {
-        throw new Error(`Route load error: ${routesError.message}`);
-    }
+    await saveTokens({
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token,
+    });
 
     return {
-        profile,
-        routes: (routesData ?? []) as Route[],
+        profile: data.profile,
+        routes: data.routes ?? [],
     };
+}
+
+export async function fetchSessionMe(): Promise<MePayload> {
+    const data = await apiRequest<MePayload>('/api/auth/me');
+    return {
+        profile: data.profile,
+        routes: data.routes ?? [],
+    };
+}
+
+export async function hasStoredSession(): Promise<boolean> {
+    const tokens = await loadTokens();
+    return Boolean(tokens?.accessToken && tokens?.refreshToken);
+}
+
+export function isAuthFailure(err: unknown): boolean {
+    return (
+        err instanceof ApiError &&
+        (err.status === 401 || err.status === 403 || err.status === 404)
+    );
 }
 
 export function getHomeRouteForRole(role: Profile['role']) {
@@ -65,9 +62,6 @@ export function getHomeRouteForRole(role: Profile['role']) {
 }
 
 export async function signOutAndClear(): Promise<void> {
-    try {
-        await supabase.auth.signOut();
-    } finally {
-        usePartnerStore.getState().clearSession();
-    }
+    await clearTokens();
+    usePartnerStore.getState().clearSession();
 }

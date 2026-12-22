@@ -11,13 +11,8 @@ import {
     TextInput,
     View,
 } from 'react-native';
-import {
-    AuthAccountError,
-    fetchProfileAndRoutes,
-    getHomeRouteForRole,
-    signOutAndClear,
-} from '../lib/auth';
-import { supabase } from '../lib/supabase';
+import { API_BASE_URL } from '../lib/api';
+import { getHomeRouteForRole, loginWithPassword } from '../lib/auth';
 import { usePartnerStore } from '../store/usePartnerStore';
 
 export default function LoginScreen() {
@@ -38,30 +33,11 @@ export default function LoginScreen() {
 
         setLoading(true);
         try {
-            // 1. Sign in with Supabase Auth
-            const { data: authData, error: authError } =
-                await supabase.auth.signInWithPassword({
-                    email: cleanEmail,
-                    password,
-                });
-
-            if (authError || !authData.user) {
-                throw authError ?? new Error('Unable to sign in.');
-            }
-
-            // 2. Fetch user's profile and assigned routes
-            const { profile, routes } = await fetchProfileAndRoutes(authData.user.id);
-
-            // 3. Save profile and routes in Zustand (persisted in AsyncStorage)
+            const { profile, routes } = await loginWithPassword(cleanEmail, password);
             setProfile(profile);
             setAssignedRoutes(routes);
-
-            // 4. Route based on role
             router.replace(getHomeRouteForRole(profile.role));
         } catch (err) {
-            if (err instanceof AuthAccountError) {
-                await signOutAndClear();
-            }
             Alert.alert(
                 'Login Failed',
                 err instanceof Error ? err.message : 'Something went wrong.'
@@ -116,6 +92,8 @@ export default function LoginScreen() {
                         <Text style={styles.buttonText}>Sign In</Text>
                     )}
                 </Pressable>
+
+                <Text style={styles.serverHint}>API: {API_BASE_URL}</Text>
             </View>
         </KeyboardAvoidingView>
     );
@@ -179,5 +157,11 @@ const styles = StyleSheet.create({
         color: '#0f172a',
         fontSize: 16,
         fontWeight: '700',
+    },
+    serverHint: {
+        color: '#64748b',
+        fontSize: 11,
+        textAlign: 'center',
+        marginTop: 14,
     },
 });

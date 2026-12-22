@@ -2,8 +2,12 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
-import { AuthAccountError, fetchProfileAndRoutes, signOutAndClear } from '../lib/auth';
-import { supabase } from '../lib/supabase';
+import {
+    fetchSessionMe,
+    hasStoredSession,
+    isAuthFailure,
+    signOutAndClear,
+} from '../lib/auth';
 import { usePartnerStore } from '../store/usePartnerStore';
 
 export default function RootLayout() {
@@ -33,31 +37,25 @@ export default function RootLayout() {
 
         const verifySession = async () => {
             try {
-                const { data, error } = await supabase.auth.getSession();
+                const hasTokens = await hasStoredSession();
                 if (!active) return;
 
-                if (error || !data.session?.user) {
+                if (!hasTokens) {
                     clearSession();
                     return;
                 }
 
-                const userId = data.session.user.id;
                 try {
-                    const result = await fetchProfileAndRoutes(userId);
+                    const result = await fetchSessionMe();
                     if (!active) return;
                     setProfile(result.profile);
                     setAssignedRoutes(result.routes);
                 } catch (err) {
                     if (!active) return;
-                    if (err instanceof AuthAccountError) {
+                    if (isAuthFailure(err)) {
                         await signOutAndClear();
-                    } else {
-                        // Likely offline: keep cached profile only if it matches the active session user
-                        const cached = usePartnerStore.getState().profile;
-                        if (!cached || cached.id !== userId) {
-                            clearSession();
-                        }
                     }
+                    // Otherwise likely offline/server unreachable: keep cached profile for offline use
                 }
             } finally {
                 if (active) {
@@ -68,28 +66,8 @@ export default function RootLayout() {
 
         verifySession();
 
-        const {
-            data: { subscription },
-        } = supabase.auth.onAuthStateChange((event, session) => {
-            if (event === 'SIGNED_OUT' || !session) {
-                clearSession();
-            } else if (event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
-                fetchProfileAndRoutes(session.user.id)
-                    .then((result) => {
-                        setProfile(result.profile);
-                        setAssignedRoutes(result.routes);
-                    })
-                    .catch(async (err) => {
-                        if (err instanceof AuthAccountError) {
-                            await signOutAndClear();
-                        }
-                    });
-            }
-        });
-
         return () => {
             active = false;
-            subscription.unsubscribe();
         };
     }, [hasHydrated, clearSession, setAssignedRoutes, setProfile]);
 
@@ -122,6 +100,9 @@ export default function RootLayout() {
 
                 <Stack.Protected guard={isAuthenticated && role === 'order_boy'} redirectTo="index">
                     <Stack.Screen name="(order)/routes" />
+                    <Stack.Screen name="(order)/stores" />
+                    <Stack.Screen name="(order)/billing" />
+                    <Stack.Screen name="(order)/bills" />
                 </Stack.Protected>
 
                 <Stack.Protected

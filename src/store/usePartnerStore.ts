@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { supabase } from '../lib/supabase';
+import { apiRequest } from '../lib/api';
 import type { Profile, QueuedAction, Route } from '../types/partner';
 
 interface PartnerState {
@@ -71,39 +71,36 @@ export const usePartnerStore = create<PartnerState>()(
                 set({ isSyncing: true, lastSyncError: null });
                 const remaining: QueuedAction[] = [];
 
-                for (const item of queue) {
+                for (let i = 0; i < queue.length; i++) {
+                    const item = queue[i];
                     try {
                         if (item.type === 'CREATE_BILL') {
-                            const { error } = await supabase.rpc('create_bill_and_deduct_stock', {
-                                p_bill_number: item.payload.bill_number,
-                                p_route_id: item.payload.route_id,
-                                p_store_id: item.payload.store_id,
-                                p_client_sync_id: item.id,
-                                p_items: item.payload.items,
+                            await apiRequest('/api/bills', {
+                                method: 'POST',
+                                body: {
+                                    bill_number: item.payload.bill_number,
+                                    route_id: item.payload.route_id,
+                                    store_id: item.payload.store_id,
+                                    client_sync_id: item.id,
+                                    items: item.payload.items,
+                                },
                             });
-                            if (error) throw error;
                         } else if (item.type === 'CAPTURE_STORE_ADDRESS') {
-                            const { error } = await supabase
-                                .from('stores')
-                                .update({
+                            await apiRequest(`/api/stores/${item.payload.store_id}/address`, {
+                                method: 'PUT',
+                                body: {
                                     address: item.payload.address,
                                     latitude: item.payload.latitude,
                                     longitude: item.payload.longitude,
-                                    address_verified: true,
-                                    address_captured_by: item.payload.captured_by,
-                                    address_captured_at: new Date().toISOString(),
-                                })
-                                .eq('id', item.payload.store_id);
-                            if (error) throw error;
+                                },
+                            });
                         }
                     } catch (err) {
-                        remaining.push(item);
+                        remaining.push(...queue.slice(i));
                         set({
                             lastSyncError:
                                 err instanceof Error ? err.message : 'Failed to sync queued item',
                         });
-                        const idx = queue.indexOf(item);
-                        remaining.push(...queue.slice(idx + 1));
                         break;
                     }
                 }
