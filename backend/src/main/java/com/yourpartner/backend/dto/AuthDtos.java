@@ -1,0 +1,52 @@
+package com.yourpartner.backend.dto;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotBlank;
+import java.util.List;
+import java.util.UUID;
+
+public final class AuthDtos {
+
+    private AuthDtos() {
+    }
+
+    public record LoginRequest(
+            @NotBlank(message = "Email is required") @Email(message = "Invalid email") String email,
+            @NotBlank(message = "Password is required") String password) {
+    }
+
+    public record RefreshRequest(
+            @NotBlank(message = "Refresh token is required")
+            @JsonProperty("refresh_token") String refreshToken) {
+    }
+
+    public record ProfileDto(
+            UUID id,
+            @JsonProperty("full_name") String fullName,
+            String phone,
+            String role,
+            @JsonProperty("is_active") boolean isActive) {
+    }
+
+    public record RouteDto(
+            UUID id,
+            @JsonProperty("route_code") String routeCode,
+            String name,
+            @JsonProperty("assigned_order_boy") UUID assignedOrderBoy,
+            @JsonProperty("assigned_delivery_boy") UUID assignedDeliveryBoy) {
+    }
+
+    public record AuthResponse(
+            @JsonProperty("access_token") String accessToken,
+            @JsonProperty("refresh_token") String refreshToken,
+            @JsonProperty("expires_in") long expiresIn,
+            ProfileDto profile,
+            List<RouteDto> routes) {
+    }
+
+    public record MeResponse(
+            ProfileDto profile,
+            List<RouteDto> routes) {
+    }
+}
