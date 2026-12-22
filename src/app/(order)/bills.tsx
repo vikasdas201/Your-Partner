@@ -12,6 +12,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { OrderFooter } from '../../components/AppFooter';
 import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
 import { exportAndShareBillPdf } from '../../lib/billPdf';
 import {
@@ -286,6 +287,7 @@ export default function OrderBoyBillsScreen() {
                     <Text style={styles.bottomSyncCount}>0 pending</Text>
                 </View>
             )}
+            <OrderFooter active="bills" />
         </SafeAreaView>
     );
 }

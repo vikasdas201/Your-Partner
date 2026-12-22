@@ -11,6 +11,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { DeliveryFooter } from '../../components/AppFooter';
 import { DarkPalette } from '../../constants/enterpriseTheme';
 import { fetchDailySettlement, formatCurrency } from '../../lib/partnerApi';
 import type { SettlementSummary } from '../../types/partner';
@@ -165,6 +166,7 @@ export default function DeliverySettlementScreen() {
                     </>
                 ) : null}
             </ScrollView>
+            <DeliveryFooter active="settlement" variant="dark" />
         </SafeAreaView>
     );
 }

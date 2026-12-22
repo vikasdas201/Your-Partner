@@ -12,6 +12,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { OrderFooter } from '../../components/AppFooter';
 import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
 import { signOutAndClear } from '../../lib/auth';
 import { fetchRoutes } from '../../lib/partnerApi';
@@ -278,37 +279,7 @@ export default function OrderBoyRoutesScreen() {
                 )}
             </ScrollView>
 
-            <View style={styles.tabBar}>
-                <Pressable style={[styles.tabItem, styles.tabItemActive]}>
-                    <Text style={styles.tabTextActive}>Routes</Text>
-                </Pressable>
-                <Pressable
-                    style={styles.tabItem}
-                    onPress={() => {
-                        if (selectedRoute) {
-                            router.push('/(order)/stores');
-                        } else if (assignedRoutes.length > 0) {
-                            handleOpenRoute(assignedRoutes[0]);
-                        } else {
-                            Alert.alert('No Route', 'No routes are assigned yet.');
-                        }
-                    }}
-                >
-                    <Text style={styles.tabText}>Stores</Text>
-                </Pressable>
-                <Pressable
-                    style={styles.tabItem}
-                    onPress={() => router.push('/(order)/bills')}
-                >
-                    <Text style={styles.tabText}>Bills</Text>
-                </Pressable>
-                <Pressable
-                    style={styles.tabItem}
-                    onPress={() => router.push('/profile')}
-                >
-                    <Text style={styles.tabText}>Profile</Text>
-                </Pressable>
-            </View>
+            <OrderFooter active="routes" />
         </SafeAreaView>
     );
 }

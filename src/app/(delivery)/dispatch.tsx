@@ -12,6 +12,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { DeliveryFooter } from '../../components/AppFooter';
 import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
 import {
     fetchBillsByRoute,
@@ -335,23 +336,7 @@ export default function DeliveryBoyDispatchScreen() {
                 }}
             />
 
-            <View style={styles.tabBar}>
-                <Pressable style={[styles.tabItem, styles.tabItemActive]}>
-                    <Text style={styles.tabTextActive}>Dispatch</Text>
-                </Pressable>
-                <Pressable
-                    style={styles.tabItem}
-                    onPress={() => router.push('/(delivery)/settlement')}
-                >
-                    <Text style={styles.tabText}>Settlement</Text>
-                </Pressable>
-                <Pressable
-                    style={styles.tabItem}
-                    onPress={() => router.push('/profile')}
-                >
-                    <Text style={styles.tabText}>Profile</Text>
-                </Pressable>
-            </View>
+            <DeliveryFooter active="dispatch" />
         </SafeAreaView>
     );
 }

@@ -1,15 +1,8 @@
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { DarkPalette } from '../constants/enterpriseTheme';
+import { usePartnerStore } from '../store/usePartnerStore';
+import { AppFooter, type FooterTabItem } from './AppFooter';
 
-type AdminTab = 'dashboard' | 'inventory' | 'reports' | 'manage';
-
-const TABS: { key: AdminTab; label: string; href: '/(admin)/dashboard' | '/(admin)/inventory' | '/(admin)/reports' | '/(admin)/manage' }[] = [
-    { key: 'dashboard', label: 'Overview', href: '/(admin)/dashboard' },
-    { key: 'inventory', label: 'Inventory', href: '/(admin)/inventory' },
-    { key: 'reports', label: 'Reports', href: '/(admin)/reports' },
-    { key: 'manage', label: 'Team', href: '/(admin)/manage' },
-];
+type AdminTab = 'dashboard' | 'inventory' | 'reports' | 'manage' | 'profile';
 
 interface AdminTabBarProps {
     active: AdminTab;
@@ -17,59 +10,46 @@ interface AdminTabBarProps {
 
 export function AdminTabBar({ active }: AdminTabBarProps) {
     const router = useRouter();
+    const queueCount = usePartnerStore((state) => state.queue.length);
 
-    return (
-        <View style={styles.tabBar}>
-            {TABS.map((tab) => {
-                const isActive = tab.key === active;
-                return (
-                    <Pressable
-                        key={tab.key}
-                        style={[styles.tabItem, isActive && styles.tabActive]}
-                        onPress={() => {
-                            if (!isActive) {
-                                router.replace(tab.href);
-                            }
-                        }}
-                    >
-                        <Text style={[styles.tabText, isActive && styles.tabTextActive]}>
-                            {tab.label}
-                        </Text>
-                    </Pressable>
-                );
-            })}
-        </View>
-    );
+    const items: FooterTabItem[] = [
+        {
+            key: 'dashboard',
+            label: 'Overview',
+            icon: 'grid-outline',
+            activeIcon: 'grid',
+            onPress: () => router.replace('/(admin)/dashboard'),
+        },
+        {
+            key: 'inventory',
+            label: 'Stock',
+            icon: 'cube-outline',
+            activeIcon: 'cube',
+            onPress: () => router.replace('/(admin)/inventory'),
+        },
+        {
+            key: 'reports',
+            label: 'Reports',
+            icon: 'bar-chart-outline',
+            activeIcon: 'bar-chart',
+            onPress: () => router.replace('/(admin)/reports'),
+        },
+        {
+            key: 'manage',
+            label: 'Team',
+            icon: 'people-outline',
+            activeIcon: 'people',
+            onPress: () => router.replace('/(admin)/manage'),
+        },
+        {
+            key: 'profile',
+            label: 'Profile',
+            icon: 'person-outline',
+            activeIcon: 'person',
+            badgeCount: queueCount,
+            onPress: () => router.push('/profile'),
+        },
+    ];
+
+    return <AppFooter items={items} activeKey={active} variant="dark" />;
 }
-
-const styles = StyleSheet.create({
-    tabBar: {
-        flexDirection: 'row',
-        backgroundColor: DarkPalette.surface,
-        borderTopWidth: 1,
-        borderTopColor: DarkPalette.border,
-        paddingHorizontal: 12,
-        paddingTop: 10,
-        paddingBottom: 22,
-        gap: 6,
-    },
-    tabItem: {
-        flex: 1,
-        alignItems: 'center',
-        paddingVertical: 8,
-        borderRadius: 10,
-    },
-    tabActive: {
-        backgroundColor: DarkPalette.primarySoft,
-    },
-    tabText: {
-        color: DarkPalette.textMuted,
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    tabTextActive: {
-        color: DarkPalette.primaryText,
-        fontSize: 12,
-        fontWeight: '700',
-    },
-});

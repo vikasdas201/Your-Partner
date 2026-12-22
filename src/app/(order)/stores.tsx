@@ -17,6 +17,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { OrderFooter } from '../../components/AppFooter';
 import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
 import { ApiError } from '../../lib/api';
 import {
@@ -576,6 +577,8 @@ export default function OrderBoyStoresScreen() {
                     </View>
                 </KeyboardAvoidingView>
             </Modal>
+
+            <OrderFooter active="stores" />
         </SafeAreaView>
     );
 }
