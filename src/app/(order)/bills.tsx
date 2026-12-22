@@ -184,7 +184,7 @@ export default function OrderBoyBillsScreen() {
                             {queue.length} offline item{queue.length === 1 ? '' : 's'} queued
                         </Text>
                         <Text style={styles.syncSub} numberOfLines={1}>
-                            {lastSyncError ?? 'Pending upload to Spring Boot server'}
+                            {lastSyncError ?? 'Saved locally · will sync automatically'}
                         </Text>
                     </View>
                     <Pressable

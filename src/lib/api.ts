@@ -77,9 +77,9 @@ async function fetchWithTimeout(url: string, init: RequestInit): Promise<Respons
         return await fetch(url, { ...init, signal: controller.signal });
     } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') {
-            throw new Error(`Request timed out (${API_BASE_URL})`);
+            throw new Error('Request timed out. Please try again.');
         }
-        throw new Error(`Cannot reach server (${API_BASE_URL}). Check Wi-Fi and backend status.`);
+        throw new Error('Unable to connect. Check your internet connection and try again.');
     } finally {
         clearTimeout(timer);
     }

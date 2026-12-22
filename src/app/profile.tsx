@@ -23,7 +23,6 @@ import {
     DarkPalette,
     LightPalette,
 } from '../constants/enterpriseTheme';
-import { API_BASE_URL, apiRequest } from '../lib/api';
 import {
     changeMyPassword,
     fetchSessionMe,
@@ -68,8 +67,6 @@ export default function ProfileScreen() {
 
     const [refreshing, setRefreshing] = useState(false);
     const [online, setOnline] = useState<boolean | null>(null);
-    const [pinging, setPinging] = useState(false);
-    const [pingResult, setPingResult] = useState<string | null>(null);
     const [signingOut, setSigningOut] = useState(false);
 
     // Edit Profile Modal
@@ -207,23 +204,6 @@ export default function ProfileScreen() {
         );
     };
 
-    const handleTestServer = async () => {
-        setPinging(true);
-        setPingResult(null);
-        const start = Date.now();
-        try {
-            await apiRequest('/api/health', { auth: false });
-            const ms = Date.now() - start;
-            setPingResult(`Connected · ${ms} ms`);
-        } catch (err) {
-            setPingResult(
-                err instanceof Error ? err.message : 'Server unreachable'
-            );
-        } finally {
-            setPinging(false);
-        }
-    };
-
     const handleSignOut = () => {
         const doSignOut = async () => {
             setSigningOut(true);
@@ -249,7 +229,6 @@ export default function ProfileScreen() {
     };
 
     const appVersion = Constants.expoConfig?.version ?? '1.0.0';
-    const shortId = profile?.id ? `${profile.id.slice(0, 8)}...` : '—';
 
     return (
         <SafeAreaView style={[styles.safeArea, { backgroundColor: c.bg }]} edges={['top']}>
@@ -504,7 +483,7 @@ export default function ProfileScreen() {
                     </View>
                 </View>
 
-                {/* App & Server Diagnostics */}
+                {/* About & Account Status */}
                 <View
                     style={[
                         styles.card,
@@ -513,14 +492,14 @@ export default function ProfileScreen() {
                     ]}
                 >
                     <Text style={[styles.sectionLabel, { color: c.textMuted }]}>
-                        App &amp; Server Info
+                        About
                     </Text>
                     <View style={styles.infoRow}>
-                        <Text style={[styles.infoLabel, { color: c.textMuted }]}>Account ID</Text>
-                        <Text style={[styles.infoVal, { color: c.text }]}>{shortId}</Text>
+                        <Text style={[styles.infoLabel, { color: c.textMuted }]}>Application</Text>
+                        <Text style={[styles.infoVal, { color: c.text }]}>Your Partner</Text>
                     </View>
                     <View style={styles.infoRow}>
-                        <Text style={[styles.infoLabel, { color: c.textMuted }]}>Status</Text>
+                        <Text style={[styles.infoLabel, { color: c.textMuted }]}>Account Status</Text>
                         <Text style={[styles.infoVal, { color: c.primaryText }]}>
                             {profile?.is_active ? 'Active' : 'Disabled'}
                         </Text>
@@ -528,49 +507,9 @@ export default function ProfileScreen() {
                     <View style={styles.infoRow}>
                         <Text style={[styles.infoLabel, { color: c.textMuted }]}>Version</Text>
                         <Text style={[styles.infoVal, { color: c.text }]}>
-                            v{appVersion} · {Platform.OS.toUpperCase()}
+                            v{appVersion}
                         </Text>
                     </View>
-                    <View style={styles.infoRow}>
-                        <Text style={[styles.infoLabel, { color: c.textMuted }]}>API Host</Text>
-                        <Text
-                            style={[styles.infoVal, styles.apiVal, { color: c.text }]}
-                            numberOfLines={1}
-                        >
-                            {API_BASE_URL}
-                        </Text>
-                    </View>
-
-                    <Pressable
-                        style={[
-                            styles.secondaryBtn,
-                            { backgroundColor: inputBg, borderColor: c.border, marginTop: 4 },
-                        ]}
-                        onPress={handleTestServer}
-                        disabled={pinging}
-                    >
-                        {pinging ? (
-                            <ActivityIndicator size="small" color={c.text} />
-                        ) : (
-                            <Text style={[styles.secondaryBtnText, { color: c.text }]}>
-                                Test Server Connection
-                            </Text>
-                        )}
-                    </Pressable>
-                    {pingResult ? (
-                        <Text
-                            style={[
-                                styles.pingNote,
-                                {
-                                    color: pingResult.startsWith('Connected')
-                                        ? c.primaryText
-                                        : c.dangerText,
-                                },
-                            ]}
-                        >
-                            {pingResult}
-                        </Text>
-                    ) : null}
                 </View>
 
                 {/* Sign Out */}
@@ -822,9 +761,7 @@ const styles = StyleSheet.create({
     infoRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 },
     infoLabel: { fontSize: 13 },
     infoVal: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
-    apiVal: { flex: 1, textAlign: 'right' },
     errNote: { fontSize: 12 },
-    pingNote: { fontSize: 12, fontWeight: '600', textAlign: 'center' },
     signOutBtn: {
         borderWidth: 1,
         borderRadius: 14,

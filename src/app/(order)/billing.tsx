@@ -336,7 +336,7 @@ export default function OrderBoyBillingScreen() {
                         <View style={styles.emptyCard}>
                             <Text style={styles.emptyTitle}>No Catalog Items</Text>
                             <Text style={styles.emptyText}>
-                                Add items to the inventory table to start billing.
+                                No products are available in your catalog yet.
                             </Text>
                         </View>
                     )

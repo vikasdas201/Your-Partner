@@ -14,7 +14,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { cardElevation, LightPalette } from '../constants/enterpriseTheme';
-import { API_BASE_URL } from '../lib/api';
 import { getHomeRouteForRole, loginWithPassword } from '../lib/auth';
 import { usePartnerStore } from '../store/usePartnerStore';
 
@@ -120,11 +119,9 @@ export default function LoginScreen() {
                     </View>
 
                     <View style={styles.footer}>
-                        <View style={styles.statusRow}>
-                            <View style={styles.statusDot} />
-                            <Text style={styles.statusText}>Spring Boot API ready</Text>
-                        </View>
-                        <Text style={styles.serverHint}>{API_BASE_URL}</Text>
+                        <Text style={styles.statusText}>
+                            Secure role-based access · Your Partner
+                        </Text>
                     </View>
                 </View>
             </KeyboardAvoidingView>
@@ -228,29 +225,13 @@ const styles = StyleSheet.create({
     },
     footer: {
         alignItems: 'center',
-        gap: 4,
-        paddingTop: 12,
+        paddingTop: 14,
         borderTopWidth: 1,
         borderTopColor: LightPalette.border,
-    },
-    statusRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-    },
-    statusDot: {
-        width: 8,
-        height: 8,
-        borderRadius: 999,
-        backgroundColor: LightPalette.primary,
     },
     statusText: {
         fontSize: 12,
         fontWeight: '500',
-        color: LightPalette.textSecondary,
-    },
-    serverHint: {
-        fontSize: 11,
-        color: LightPalette.textFaint,
+        color: LightPalette.textMuted,
     },
 });
