@@ -1,3 +1,4 @@
+import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import {
     ActivityIndicator,
@@ -9,6 +10,11 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+    cardElevation,
+    DarkPalette,
+    LightPalette,
+} from '../constants/enterpriseTheme';
 import { signOutAndClear } from '../lib/auth';
 import { usePartnerStore } from '../store/usePartnerStore';
 import type { UserRole } from '../types/partner';
@@ -22,9 +28,10 @@ const ROLE_LABELS: Record<UserRole, string> = {
 interface RoleShellProps {
     title: string;
     subtitle: string;
+    variant?: 'light' | 'dark';
 }
 
-export function RoleShell({ title, subtitle }: RoleShellProps) {
+export function RoleShell({ title, subtitle, variant = 'light' }: RoleShellProps) {
     const profile = usePartnerStore((state) => state.profile);
     const assignedRoutes = usePartnerStore((state) => state.assignedRoutes);
     const selectedRoute = usePartnerStore((state) => state.selectedRoute);
@@ -32,6 +39,8 @@ export function RoleShell({ title, subtitle }: RoleShellProps) {
     const queueCount = usePartnerStore((state) => state.queue.length);
 
     const [signingOut, setSigningOut] = useState(false);
+    const isDark = variant === 'dark';
+    const c = isDark ? DarkPalette : LightPalette;
 
     const handleSignOut = () => {
         if (queueCount > 0) {
@@ -58,39 +67,73 @@ export function RoleShell({ title, subtitle }: RoleShellProps) {
     };
 
     return (
-        <SafeAreaView style={styles.safeArea}>
+        <SafeAreaView style={[styles.safeArea, { backgroundColor: c.bg }]}>
+            <StatusBar style={isDark ? 'light' : 'dark'} />
             <ScrollView contentContainerStyle={styles.container}>
                 <View style={styles.header}>
                     <View style={styles.headerInfo}>
-                        <Text style={styles.title}>{title}</Text>
-                        <Text style={styles.subtitle}>{subtitle}</Text>
+                        <Text style={[styles.eyebrow, { color: c.primaryText }]}>
+                            Your Partner
+                        </Text>
+                        <Text style={[styles.title, { color: c.text }]}>{title}</Text>
+                        <Text style={[styles.subtitle, { color: c.textMuted }]}>{subtitle}</Text>
                     </View>
 
                     <Pressable
-                        style={[styles.logoutButton, signingOut && styles.buttonDisabled]}
+                        style={[
+                            styles.logoutButton,
+                            { backgroundColor: c.surface, borderColor: c.border },
+                            signingOut && styles.buttonDisabled,
+                        ]}
                         onPress={handleSignOut}
                         disabled={signingOut}
                     >
                         {signingOut ? (
-                            <ActivityIndicator size="small" color="#f8fafc" />
+                            <ActivityIndicator size="small" color={c.text} />
                         ) : (
-                            <Text style={styles.logoutText}>Sign Out</Text>
+                            <Text style={[styles.logoutText, { color: c.text }]}>Sign Out</Text>
                         )}
                     </Pressable>
                 </View>
 
-                <View style={styles.card}>
-                    <Text style={styles.sectionLabel}>Signed In As</Text>
-                    <Text style={styles.userName}>{profile?.full_name ?? 'User'}</Text>
+                <View
+                    style={[
+                        styles.card,
+                        { backgroundColor: c.surface, borderColor: c.border },
+                        !isDark && cardElevation,
+                    ]}
+                >
+                    <Text style={[styles.sectionLabel, { color: c.textMuted }]}>
+                        Signed In As
+                    </Text>
+                    <Text style={[styles.userName, { color: c.text }]}>
+                        {profile?.full_name ?? 'User'}
+                    </Text>
                     <View style={styles.badgeRow}>
-                        <View style={styles.roleBadge}>
-                            <Text style={styles.roleBadgeText}>
+                        <View
+                            style={[
+                                styles.badge,
+                                {
+                                    backgroundColor: c.primarySoft,
+                                    borderColor: c.primaryBorder,
+                                },
+                            ]}
+                        >
+                            <Text style={[styles.badgeText, { color: c.primaryText }]}>
                                 {profile ? ROLE_LABELS[profile.role] : 'Unknown'}
                             </Text>
                         </View>
                         {queueCount > 0 && (
-                            <View style={styles.queueBadge}>
-                                <Text style={styles.queueBadgeText}>
+                            <View
+                                style={[
+                                    styles.badge,
+                                    {
+                                        backgroundColor: c.warningSoft,
+                                        borderColor: c.warningBorder,
+                                    },
+                                ]}
+                            >
+                                <Text style={[styles.badgeText, { color: c.warningText }]}>
                                     {queueCount} Offline Pending
                                 </Text>
                             </View>
@@ -98,11 +141,19 @@ export function RoleShell({ title, subtitle }: RoleShellProps) {
                     </View>
                 </View>
 
-                <View style={styles.card}>
-                    <Text style={styles.sectionLabel}>Assigned Routes ({assignedRoutes.length})</Text>
+                <View
+                    style={[
+                        styles.card,
+                        { backgroundColor: c.surface, borderColor: c.border },
+                        !isDark && cardElevation,
+                    ]}
+                >
+                    <Text style={[styles.sectionLabel, { color: c.textMuted }]}>
+                        Assigned Routes ({assignedRoutes.length})
+                    </Text>
                     {assignedRoutes.length === 0 ? (
-                        <Text style={styles.emptyText}>
-                            No routes assigned yet. Ask the admin to assign a route to your profile.
+                        <Text style={[styles.emptyText, { color: c.textMuted }]}>
+                            No routes assigned yet. Create or assign routes to get started.
                         </Text>
                     ) : (
                         assignedRoutes.map((route) => {
@@ -110,17 +161,31 @@ export function RoleShell({ title, subtitle }: RoleShellProps) {
                             return (
                                 <Pressable
                                     key={route.id}
-                                    style={[styles.routeItem, isSelected && styles.routeItemSelected]}
+                                    style={[
+                                        styles.routeItem,
+                                        {
+                                            backgroundColor: isSelected
+                                                ? c.primarySoft
+                                                : c.bg,
+                                            borderColor: isSelected
+                                                ? c.primary
+                                                : c.border,
+                                        },
+                                    ]}
                                     onPress={() => setSelectedRoute(route)}
                                 >
                                     <View style={styles.routeTextWrap}>
-                                        <Text style={styles.routeCode}>{route.route_code}</Text>
-                                        <Text style={styles.routeName}>{route.name}</Text>
+                                        <Text style={[styles.routeCode, { color: c.text }]}>
+                                            {route.route_code}
+                                        </Text>
+                                        <Text style={[styles.routeName, { color: c.textMuted }]}>
+                                            {route.name}
+                                        </Text>
                                     </View>
                                     <Text
                                         style={[
                                             styles.routeStatus,
-                                            isSelected && styles.routeStatusSelected,
+                                            { color: isSelected ? c.primaryText : c.textMuted },
                                         ]}
                                     >
                                         {isSelected ? 'Active' : 'Select'}
@@ -136,138 +201,65 @@ export function RoleShell({ title, subtitle }: RoleShellProps) {
 }
 
 const styles = StyleSheet.create({
-    safeArea: {
-        flex: 1,
-        backgroundColor: '#0f172a',
-    },
-    container: {
-        padding: 20,
-        gap: 16,
-    },
+    safeArea: { flex: 1 },
+    container: { padding: 20, gap: 16 },
     header: {
         flexDirection: 'row',
         alignItems: 'flex-start',
         justifyContent: 'space-between',
         gap: 12,
     },
-    headerInfo: {
-        flex: 1,
-    },
-    title: {
-        fontSize: 24,
+    headerInfo: { flex: 1, gap: 2 },
+    eyebrow: {
+        fontSize: 11,
         fontWeight: '700',
-        color: '#f8fafc',
+        textTransform: 'uppercase',
+        letterSpacing: 0.7,
     },
-    subtitle: {
-        fontSize: 13,
-        color: '#94a3b8',
-        marginTop: 4,
-    },
+    title: { fontSize: 24, fontWeight: '700', letterSpacing: -0.3 },
+    subtitle: { fontSize: 13, marginTop: 2 },
     logoutButton: {
-        backgroundColor: '#334155',
         paddingHorizontal: 14,
         paddingVertical: 10,
         borderRadius: 10,
+        borderWidth: 1,
         minWidth: 84,
         alignItems: 'center',
     },
-    buttonDisabled: {
-        opacity: 0.7,
-    },
-    logoutText: {
-        color: '#f8fafc',
-        fontSize: 13,
-        fontWeight: '600',
-    },
+    buttonDisabled: { opacity: 0.7 },
+    logoutText: { fontSize: 13, fontWeight: '600' },
     card: {
-        backgroundColor: '#1e293b',
-        borderRadius: 14,
+        borderRadius: 16,
         padding: 18,
         borderWidth: 1,
-        borderColor: '#334155',
         gap: 10,
     },
     sectionLabel: {
-        fontSize: 12,
-        fontWeight: '600',
-        color: '#94a3b8',
-        textTransform: 'uppercase',
-        letterSpacing: 0.5,
-    },
-    userName: {
-        fontSize: 20,
+        fontSize: 11,
         fontWeight: '700',
-        color: '#f8fafc',
+        textTransform: 'uppercase',
+        letterSpacing: 0.6,
     },
-    badgeRow: {
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        gap: 8,
-    },
-    roleBadge: {
-        backgroundColor: 'rgba(34, 197, 94, 0.16)',
+    userName: { fontSize: 20, fontWeight: '700' },
+    badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    badge: {
         borderWidth: 1,
-        borderColor: '#22c55e',
         paddingHorizontal: 10,
         paddingVertical: 4,
         borderRadius: 999,
     },
-    roleBadgeText: {
-        color: '#4ade80',
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    queueBadge: {
-        backgroundColor: 'rgba(245, 158, 11, 0.16)',
-        borderWidth: 1,
-        borderColor: '#f59e0b',
-        paddingHorizontal: 10,
-        paddingVertical: 4,
-        borderRadius: 999,
-    },
-    queueBadgeText: {
-        color: '#fbbf24',
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    emptyText: {
-        color: '#94a3b8',
-        fontSize: 14,
-        lineHeight: 20,
-    },
+    badgeText: { fontSize: 12, fontWeight: '600' },
+    emptyText: { fontSize: 13, lineHeight: 20 },
     routeItem: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        backgroundColor: '#0f172a',
-        borderRadius: 10,
+        borderRadius: 12,
         padding: 14,
         borderWidth: 1,
-        borderColor: '#334155',
     },
-    routeItemSelected: {
-        borderColor: '#22c55e',
-        backgroundColor: 'rgba(34, 197, 94, 0.08)',
-    },
-    routeTextWrap: {
-        flex: 1,
-        gap: 2,
-    },
-    routeCode: {
-        color: '#f8fafc',
-        fontSize: 14,
-        fontWeight: '700',
-    },
-    routeName: {
-        color: '#94a3b8',
-        fontSize: 13,
-    },
-    routeStatus: {
-        color: '#94a3b8',
-        fontSize: 12,
-        fontWeight: '600',
-    },
-    routeStatusSelected: {
-        color: '#4ade80',
-    },
+    routeTextWrap: { flex: 1, gap: 2 },
+    routeCode: { fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    routeName: { fontSize: 13 },
+    routeStatus: { fontSize: 12, fontWeight: '700' },
 });

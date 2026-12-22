@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import {
     ActivityIndicator,
@@ -11,10 +12,17 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
 import { signOutAndClear } from '../../lib/auth';
 import { fetchRoutes } from '../../lib/partnerApi';
 import { usePartnerStore } from '../../store/usePartnerStore';
 import type { Route } from '../../types/partner';
+
+function getInitials(name?: string | null): string {
+    if (!name) return 'OB';
+    const parts = name.trim().split(/\s+/).slice(0, 2);
+    return parts.map((p) => p[0]?.toUpperCase() ?? '').join('') || 'OB';
+}
 
 export default function OrderBoyRoutesScreen() {
     const router = useRouter();
@@ -109,46 +117,63 @@ export default function OrderBoyRoutesScreen() {
         doSignOut();
     };
 
+    const todayLabel = new Date().toLocaleDateString('en-IN', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'short',
+    });
+
     return (
-        <SafeAreaView style={styles.safeArea}>
+        <SafeAreaView style={styles.safeArea} edges={['top']}>
+            <StatusBar style="dark" />
             <ScrollView
                 contentContainerStyle={styles.container}
                 refreshControl={
                     <RefreshControl
                         refreshing={refreshing}
                         onRefresh={loadRoutes}
-                        tintColor="#22c55e"
+                        tintColor={LightPalette.primary}
                     />
                 }
             >
                 <View style={styles.header}>
                     <View style={styles.headerInfo}>
-                        <Text style={styles.title}>Order Boy</Text>
-                        <Text style={styles.subtitle}>
-                            {profile?.full_name ?? 'Sales Staff'} · Select a route to start
-                        </Text>
+                        <Text style={styles.dateText}>{todayLabel}</Text>
+                        <Text style={styles.title}>{profile?.full_name ?? 'Order Boy'}</Text>
                     </View>
                     <Pressable
-                        style={[styles.logoutButton, signingOut && styles.disabled]}
+                        style={[styles.avatarButton, signingOut && styles.disabled]}
                         onPress={handleSignOut}
                         disabled={signingOut}
                     >
                         {signingOut ? (
-                            <ActivityIndicator size="small" color="#f8fafc" />
+                            <ActivityIndicator size="small" color="#ffffff" />
                         ) : (
-                            <Text style={styles.logoutText}>Sign Out</Text>
+                            <Text style={styles.avatarText}>
+                                {getInitials(profile?.full_name)}
+                            </Text>
                         )}
                     </Pressable>
                 </View>
 
-                {queue.length > 0 && (
+                <View style={styles.roleStrip}>
+                    <View style={styles.rolePill}>
+                        <Text style={styles.rolePillText}>Order Boy</Text>
+                    </View>
+                    <Pressable onPress={handleSignOut} disabled={signingOut}>
+                        <Text style={styles.signOutLink}>Sign Out</Text>
+                    </Pressable>
+                </View>
+
+                {queue.length > 0 ? (
                     <View style={styles.syncBanner}>
+                        <View style={styles.syncDot} />
                         <View style={styles.syncInfo}>
                             <Text style={styles.syncTitle}>
-                                {queue.length} Offline Item{queue.length === 1 ? '' : 's'} Pending
+                                {queue.length} offline item{queue.length === 1 ? '' : 's'} queued
                             </Text>
-                            <Text style={styles.syncSubtitle}>
-                                {lastSyncError ?? 'Tap Upload All when internet is available.'}
+                            <Text style={styles.syncSubtitle} numberOfLines={1}>
+                                {lastSyncError ?? 'Ready to upload to server'}
                             </Text>
                         </View>
                         <Pressable
@@ -157,13 +182,43 @@ export default function OrderBoyRoutesScreen() {
                             disabled={isSyncing}
                         >
                             {isSyncing ? (
-                                <ActivityIndicator size="small" color="#0f172a" />
+                                <ActivityIndicator size="small" color="#ffffff" />
                             ) : (
-                                <Text style={styles.syncButtonText}>Upload All</Text>
+                                <Text style={styles.syncButtonText}>Sync</Text>
                             )}
                         </Pressable>
                     </View>
+                ) : (
+                    <View style={styles.syncedBar}>
+                        <View style={styles.syncedDot} />
+                        <Text style={styles.syncedText}>All records synced with server</Text>
+                        <Text style={styles.syncedCount}>0 pending</Text>
+                    </View>
                 )}
+
+                <View style={styles.kpiCard}>
+                    <View style={styles.kpiCell}>
+                        <Text style={styles.kpiValue}>{assignedRoutes.length}</Text>
+                        <Text style={styles.kpiLabel}>Routes</Text>
+                    </View>
+                    <View style={[styles.kpiCell, styles.kpiDivider]}>
+                        <Text style={[styles.kpiValue, styles.kpiValueAccent]}>
+                            {selectedRoute ? selectedRoute.route_code : '—'}
+                        </Text>
+                        <Text style={styles.kpiLabel}>Active</Text>
+                    </View>
+                    <View style={styles.kpiCell}>
+                        <Text
+                            style={[
+                                styles.kpiValue,
+                                queue.length > 0 && styles.kpiValueWarn,
+                            ]}
+                        >
+                            {queue.length}
+                        </Text>
+                        <Text style={styles.kpiLabel}>Queued</Text>
+                    </View>
+                </View>
 
                 {loadError && (
                     <View style={styles.errorBox}>
@@ -172,12 +227,10 @@ export default function OrderBoyRoutesScreen() {
                 )}
 
                 <View style={styles.sectionHeader}>
-                    <Text style={styles.sectionLabel}>
-                        Assigned Routes ({assignedRoutes.length})
-                    </Text>
+                    <Text style={styles.sectionLabel}>Assigned Routes</Text>
                     {selectedRoute && (
                         <Pressable onPress={() => router.push('/(order)/bills')}>
-                            <Text style={styles.linkText}>Recent Bills →</Text>
+                            <Text style={styles.linkText}>View Bills</Text>
                         </Pressable>
                     )}
                 </View>
@@ -199,30 +252,69 @@ export default function OrderBoyRoutesScreen() {
                                 style={[styles.routeCard, isActive && styles.routeCardActive]}
                                 onPress={() => handleOpenRoute(route)}
                             >
-                                <View style={styles.routeBody}>
-                                    <View style={styles.routeCodeRow}>
-                                        <Text style={styles.routeCode}>{route.route_code}</Text>
+                                <View style={styles.routeTopRow}>
+                                    <View style={styles.routeBadges}>
+                                        <View style={styles.codeBadge}>
+                                            <Text style={styles.codeBadgeText}>
+                                                {route.route_code}
+                                            </Text>
+                                        </View>
                                         {isActive && (
-                                            <View style={styles.activeBadge}>
-                                                <Text style={styles.activeBadgeText}>Active</Text>
-                                            </View>
+                                            <Text style={styles.activeLabel}>Active</Text>
                                         )}
                                     </View>
-                                    <Text style={styles.routeName}>{route.name}</Text>
+                                    <Text style={styles.chevron}>›</Text>
                                 </View>
-                                <Text style={styles.chevron}>Open →</Text>
+                                <Text style={styles.routeName}>{route.name}</Text>
+                                <View style={styles.progressTrack}>
+                                    <View
+                                        style={[
+                                            styles.progressFill,
+                                            { width: isActive ? '100%' : '28%' },
+                                        ]}
+                                    />
+                                </View>
+                                <Text style={styles.routeHint}>
+                                    Tap to open stores, GPS onboarding &amp; billing
+                                </Text>
                             </Pressable>
                         );
                     })
                 )}
             </ScrollView>
+
+            <View style={styles.tabBar}>
+                <Pressable style={[styles.tabItem, styles.tabItemActive]}>
+                    <Text style={styles.tabTextActive}>Routes</Text>
+                </Pressable>
+                <Pressable
+                    style={styles.tabItem}
+                    onPress={() => {
+                        if (selectedRoute) {
+                            router.push('/(order)/stores');
+                        } else if (assignedRoutes.length > 0) {
+                            handleOpenRoute(assignedRoutes[0]);
+                        } else {
+                            Alert.alert('No Route', 'No routes are assigned yet.');
+                        }
+                    }}
+                >
+                    <Text style={styles.tabText}>Stores</Text>
+                </Pressable>
+                <Pressable
+                    style={styles.tabItem}
+                    onPress={() => router.push('/(order)/bills')}
+                >
+                    <Text style={styles.tabText}>Bills</Text>
+                </Pressable>
+            </View>
         </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
-    safeArea: { flex: 1, backgroundColor: '#0f172a' },
-    container: { padding: 20, gap: 14, paddingBottom: 36 },
+    safeArea: { flex: 1, backgroundColor: LightPalette.bg },
+    container: { padding: 20, gap: 14, paddingBottom: 28 },
     header: {
         flexDirection: 'row',
         justifyContent: 'space-between',
@@ -230,48 +322,142 @@ const styles = StyleSheet.create({
         gap: 12,
     },
     headerInfo: { flex: 1 },
-    title: { fontSize: 26, fontWeight: '700', color: '#f8fafc' },
-    subtitle: { fontSize: 13, color: '#94a3b8', marginTop: 2 },
-    logoutButton: {
-        backgroundColor: '#334155',
-        paddingHorizontal: 14,
-        paddingVertical: 10,
-        borderRadius: 10,
-        minWidth: 82,
+    dateText: { fontSize: 12, color: LightPalette.textMuted, fontWeight: '500' },
+    title: {
+        fontSize: 22,
+        fontWeight: '700',
+        color: LightPalette.text,
+        letterSpacing: -0.3,
+        marginTop: 2,
+    },
+    avatarButton: {
+        width: 40,
+        height: 40,
+        borderRadius: 999,
+        backgroundColor: LightPalette.ink,
+        justifyContent: 'center',
         alignItems: 'center',
     },
-    logoutText: { color: '#f8fafc', fontSize: 13, fontWeight: '600' },
-    disabled: { opacity: 0.65 },
-    syncBanner: {
-        backgroundColor: 'rgba(245, 158, 11, 0.14)',
+    avatarText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
+    roleStrip: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginTop: -6,
+    },
+    rolePill: {
+        backgroundColor: LightPalette.primarySoft,
         borderWidth: 1,
-        borderColor: '#f59e0b',
+        borderColor: LightPalette.primaryBorder,
+        paddingHorizontal: 10,
+        paddingVertical: 3,
+        borderRadius: 999,
+    },
+    rolePillText: {
+        color: LightPalette.primaryText,
+        fontSize: 11,
+        fontWeight: '700',
+    },
+    signOutLink: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: LightPalette.textMuted,
+    },
+    disabled: { opacity: 0.6 },
+    syncBanner: {
+        backgroundColor: LightPalette.warningSoft,
+        borderWidth: 1,
+        borderColor: LightPalette.warningBorder,
         borderRadius: 14,
-        padding: 14,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
+        gap: 10,
     },
-    syncInfo: { flex: 1, gap: 2 },
-    syncTitle: { color: '#fbbf24', fontSize: 14, fontWeight: '700' },
-    syncSubtitle: { color: '#fde68a', fontSize: 12 },
+    syncDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 999,
+        backgroundColor: LightPalette.warning,
+    },
+    syncInfo: { flex: 1, gap: 1 },
+    syncTitle: { color: '#78350f', fontSize: 13, fontWeight: '700' },
+    syncSubtitle: { color: LightPalette.warningText, fontSize: 11 },
     syncButton: {
-        backgroundColor: '#f59e0b',
-        borderRadius: 10,
+        backgroundColor: LightPalette.ink,
+        borderRadius: 9,
         paddingHorizontal: 14,
-        paddingVertical: 10,
-        minWidth: 92,
+        paddingVertical: 8,
+        minWidth: 64,
         alignItems: 'center',
     },
-    syncButtonText: { color: '#0f172a', fontSize: 13, fontWeight: '700' },
-    errorBox: {
-        backgroundColor: 'rgba(239, 68, 68, 0.14)',
-        borderColor: '#ef4444',
+    syncButtonText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
+    syncedBar: {
+        backgroundColor: LightPalette.primarySoft,
         borderWidth: 1,
-        borderRadius: 10,
+        borderColor: LightPalette.primaryBorder,
+        borderRadius: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 9,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+    },
+    syncedDot: {
+        width: 7,
+        height: 7,
+        borderRadius: 999,
+        backgroundColor: LightPalette.primary,
+    },
+    syncedText: {
+        flex: 1,
+        fontSize: 12,
+        fontWeight: '600',
+        color: LightPalette.primaryText,
+    },
+    syncedCount: {
+        fontSize: 11,
+        fontWeight: '600',
+        color: LightPalette.primaryText,
+        fontVariant: ['tabular-nums'],
+    },
+    kpiCard: {
+        flexDirection: 'row',
+        backgroundColor: LightPalette.surface,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: LightPalette.border,
+        ...cardElevation,
+    },
+    kpiCell: {
+        flex: 1,
+        paddingVertical: 14,
+        alignItems: 'center',
+        gap: 2,
+    },
+    kpiDivider: {
+        borderLeftWidth: 1,
+        borderRightWidth: 1,
+        borderColor: LightPalette.border,
+    },
+    kpiValue: {
+        fontSize: 16,
+        fontWeight: '700',
+        color: LightPalette.text,
+        fontVariant: ['tabular-nums'],
+    },
+    kpiValueAccent: { color: LightPalette.primaryText },
+    kpiValueWarn: { color: LightPalette.warningText },
+    kpiLabel: { fontSize: 11, color: LightPalette.textMuted, fontWeight: '500' },
+    errorBox: {
+        backgroundColor: LightPalette.dangerSoft,
+        borderColor: LightPalette.dangerBorder,
+        borderWidth: 1,
+        borderRadius: 12,
         padding: 12,
     },
-    errorText: { color: '#fca5a5', fontSize: 12 },
+    errorText: { color: LightPalette.dangerText, fontSize: 12 },
     sectionHeader: {
         flexDirection: 'row',
         justifyContent: 'space-between',
@@ -279,48 +465,100 @@ const styles = StyleSheet.create({
         marginTop: 4,
     },
     sectionLabel: {
-        fontSize: 12,
+        fontSize: 11,
         fontWeight: '700',
-        color: '#94a3b8',
+        color: LightPalette.textMuted,
         textTransform: 'uppercase',
-        letterSpacing: 0.5,
+        letterSpacing: 0.7,
     },
-    linkText: { color: '#4ade80', fontSize: 13, fontWeight: '600' },
+    linkText: { color: LightPalette.primaryText, fontSize: 12, fontWeight: '700' },
     emptyCard: {
-        backgroundColor: '#1e293b',
-        borderRadius: 14,
+        backgroundColor: LightPalette.surface,
+        borderRadius: 16,
         padding: 20,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: LightPalette.border,
         gap: 6,
+        ...cardElevation,
     },
-    emptyTitle: { color: '#f8fafc', fontSize: 16, fontWeight: '700' },
-    emptyText: { color: '#94a3b8', fontSize: 13, lineHeight: 19 },
+    emptyTitle: { color: LightPalette.text, fontSize: 15, fontWeight: '700' },
+    emptyText: { color: LightPalette.textMuted, fontSize: 13, lineHeight: 19 },
     routeCard: {
-        backgroundColor: '#1e293b',
-        borderRadius: 14,
-        padding: 18,
+        backgroundColor: LightPalette.surface,
+        borderRadius: 16,
+        padding: 16,
         borderWidth: 1,
-        borderColor: '#334155',
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: 12,
+        borderColor: LightPalette.border,
+        gap: 8,
+        ...cardElevation,
     },
     routeCardActive: {
-        borderColor: '#22c55e',
-        backgroundColor: 'rgba(34, 197, 94, 0.08)',
+        borderColor: LightPalette.primary,
     },
-    routeBody: { flex: 1, gap: 4 },
-    routeCodeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    routeCode: { color: '#f8fafc', fontSize: 16, fontWeight: '700' },
-    routeName: { color: '#94a3b8', fontSize: 14 },
-    activeBadge: {
-        backgroundColor: 'rgba(34, 197, 94, 0.2)',
-        borderRadius: 999,
+    routeTopRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+    },
+    routeBadges: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    codeBadge: {
+        backgroundColor: LightPalette.surfaceMuted,
         paddingHorizontal: 8,
-        paddingVertical: 2,
+        paddingVertical: 3,
+        borderRadius: 6,
     },
-    activeBadgeText: { color: '#4ade80', fontSize: 11, fontWeight: '700' },
-    chevron: { color: '#4ade80', fontSize: 13, fontWeight: '700' },
+    codeBadgeText: {
+        color: LightPalette.text,
+        fontSize: 11,
+        fontWeight: '700',
+        fontVariant: ['tabular-nums'],
+    },
+    activeLabel: {
+        color: LightPalette.primaryText,
+        fontSize: 11,
+        fontWeight: '700',
+    },
+    chevron: { color: LightPalette.textFaint, fontSize: 22, lineHeight: 22 },
+    routeName: { color: LightPalette.text, fontSize: 15, fontWeight: '700' },
+    progressTrack: {
+        height: 5,
+        borderRadius: 999,
+        backgroundColor: LightPalette.surfaceMuted,
+        overflow: 'hidden',
+    },
+    progressFill: {
+        height: '100%',
+        borderRadius: 999,
+        backgroundColor: LightPalette.primary,
+    },
+    routeHint: { fontSize: 12, color: LightPalette.textMuted },
+    tabBar: {
+        flexDirection: 'row',
+        backgroundColor: LightPalette.surface,
+        borderTopWidth: 1,
+        borderTopColor: LightPalette.border,
+        paddingHorizontal: 16,
+        paddingTop: 10,
+        paddingBottom: 22,
+        gap: 8,
+    },
+    tabItem: {
+        flex: 1,
+        alignItems: 'center',
+        paddingVertical: 8,
+        borderRadius: 10,
+    },
+    tabItemActive: {
+        backgroundColor: LightPalette.primarySoft,
+    },
+    tabText: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: LightPalette.textMuted,
+    },
+    tabTextActive: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: LightPalette.primaryText,
+    },
 });

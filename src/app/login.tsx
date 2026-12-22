@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import {
     ActivityIndicator,
@@ -11,6 +12,8 @@ import {
     TextInput,
     View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { cardElevation, LightPalette } from '../constants/enterpriseTheme';
 import { API_BASE_URL } from '../lib/api';
 import { getHomeRouteForRole, loginWithPassword } from '../lib/auth';
 import { usePartnerStore } from '../store/usePartnerStore';
@@ -22,6 +25,7 @@ export default function LoginScreen() {
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
 
     const handleLogin = async () => {
@@ -39,7 +43,7 @@ export default function LoginScreen() {
             router.replace(getHomeRouteForRole(profile.role));
         } catch (err) {
             Alert.alert(
-                'Login Failed',
+                'Sign In Failed',
                 err instanceof Error ? err.message : 'Something went wrong.'
             );
         } finally {
@@ -48,120 +52,205 @@ export default function LoginScreen() {
     };
 
     return (
-        <KeyboardAvoidingView
-            style={styles.container}
-            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        >
-            <View style={styles.card}>
-                <Text style={styles.title}>Your Partner</Text>
-                <Text style={styles.subtitle}>Warehouse & Delivery Portal</Text>
+        <SafeAreaView style={styles.safeArea}>
+            <StatusBar style="dark" />
+            <KeyboardAvoidingView
+                style={styles.container}
+                behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            >
+                <View style={styles.inner}>
+                    <View style={styles.brandBlock}>
+                        <View style={styles.logoBox}>
+                            <Text style={styles.logoText}>YP</Text>
+                        </View>
+                        <Text style={styles.title}>Your Partner</Text>
+                        <Text style={styles.subtitle}>
+                            Wholesale order &amp; delivery platform
+                        </Text>
+                    </View>
 
-                <Text style={styles.label}>Email</Text>
-                <TextInput
-                    style={styles.input}
-                    placeholder="worker@yourpartner.com"
-                    placeholderTextColor="#94a3b8"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    keyboardType="email-address"
-                    returnKeyType="next"
-                    value={email}
-                    onChangeText={setEmail}
-                />
+                    <View style={styles.formCard}>
+                        <View style={styles.field}>
+                            <Text style={styles.label}>Work Email</Text>
+                            <TextInput
+                                style={styles.input}
+                                placeholder="worker@yourpartner.in"
+                                placeholderTextColor={LightPalette.textFaint}
+                                autoCapitalize="none"
+                                autoCorrect={false}
+                                keyboardType="email-address"
+                                returnKeyType="next"
+                                value={email}
+                                onChangeText={setEmail}
+                            />
+                        </View>
 
-                <Text style={styles.label}>Password</Text>
-                <TextInput
-                    style={styles.input}
-                    placeholder="Enter password"
-                    placeholderTextColor="#94a3b8"
-                    secureTextEntry
-                    returnKeyType="done"
-                    onSubmitEditing={handleLogin}
-                    value={password}
-                    onChangeText={setPassword}
-                />
+                        <View style={styles.field}>
+                            <View style={styles.labelRow}>
+                                <Text style={styles.label}>Password</Text>
+                                <Pressable onPress={() => setShowPassword((v) => !v)}>
+                                    <Text style={styles.toggleText}>
+                                        {showPassword ? 'Hide' : 'Show'}
+                                    </Text>
+                                </Pressable>
+                            </View>
+                            <TextInput
+                                style={styles.input}
+                                placeholder="Enter password"
+                                placeholderTextColor={LightPalette.textFaint}
+                                secureTextEntry={!showPassword}
+                                returnKeyType="done"
+                                onSubmitEditing={handleLogin}
+                                value={password}
+                                onChangeText={setPassword}
+                            />
+                        </View>
 
-                <Pressable
-                    style={[styles.button, loading && styles.buttonDisabled]}
-                    onPress={handleLogin}
-                    disabled={loading}
-                >
-                    {loading ? (
-                        <ActivityIndicator color="#0f172a" />
-                    ) : (
-                        <Text style={styles.buttonText}>Sign In</Text>
-                    )}
-                </Pressable>
+                        <Pressable
+                            style={[styles.button, loading && styles.buttonDisabled]}
+                            onPress={handleLogin}
+                            disabled={loading}
+                        >
+                            {loading ? (
+                                <ActivityIndicator color="#ffffff" />
+                            ) : (
+                                <Text style={styles.buttonText}>Sign In</Text>
+                            )}
+                        </Pressable>
+                    </View>
 
-                <Text style={styles.serverHint}>API: {API_BASE_URL}</Text>
-            </View>
-        </KeyboardAvoidingView>
+                    <View style={styles.footer}>
+                        <View style={styles.statusRow}>
+                            <View style={styles.statusDot} />
+                            <Text style={styles.statusText}>Spring Boot API ready</Text>
+                        </View>
+                        <Text style={styles.serverHint}>{API_BASE_URL}</Text>
+                    </View>
+                </View>
+            </KeyboardAvoidingView>
+        </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
+    safeArea: {
+        flex: 1,
+        backgroundColor: LightPalette.bg,
+    },
     container: {
         flex: 1,
-        backgroundColor: '#0f172a',
         justifyContent: 'center',
-        padding: 20,
+        paddingHorizontal: 24,
     },
-    card: {
-        backgroundColor: '#1e293b',
+    inner: {
+        gap: 28,
+    },
+    brandBlock: {
+        gap: 8,
+    },
+    logoBox: {
+        width: 52,
+        height: 52,
         borderRadius: 16,
-        padding: 24,
-        borderWidth: 1,
-        borderColor: '#334155',
+        backgroundColor: LightPalette.ink,
+        justifyContent: 'center',
+        alignItems: 'center',
+        marginBottom: 4,
+    },
+    logoText: {
+        color: '#10b981',
+        fontSize: 20,
+        fontWeight: '800',
+        letterSpacing: 0.5,
     },
     title: {
         fontSize: 28,
         fontWeight: '700',
-        color: '#f8fafc',
-        textAlign: 'center',
+        color: LightPalette.text,
+        letterSpacing: -0.5,
     },
     subtitle: {
         fontSize: 14,
-        color: '#94a3b8',
-        textAlign: 'center',
-        marginTop: 4,
-        marginBottom: 24,
+        color: LightPalette.textMuted,
+    },
+    formCard: {
+        backgroundColor: LightPalette.surface,
+        borderRadius: 18,
+        padding: 20,
+        borderWidth: 1,
+        borderColor: LightPalette.border,
+        gap: 16,
+        ...cardElevation,
+    },
+    field: {
+        gap: 6,
+    },
+    labelRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
     },
     label: {
         fontSize: 13,
         fontWeight: '600',
-        color: '#cbd5e1',
-        marginBottom: 6,
+        color: LightPalette.textSecondary,
+    },
+    toggleText: {
+        fontSize: 12,
+        fontWeight: '600',
+        color: LightPalette.primaryText,
     },
     input: {
-        backgroundColor: '#0f172a',
-        color: '#f8fafc',
-        borderRadius: 10,
+        backgroundColor: LightPalette.bg,
+        color: LightPalette.text,
+        borderRadius: 12,
         paddingHorizontal: 14,
-        paddingVertical: 12,
+        paddingVertical: 13,
         borderWidth: 1,
-        borderColor: '#334155',
-        marginBottom: 16,
+        borderColor: LightPalette.border,
         fontSize: 15,
     },
     button: {
-        backgroundColor: '#22c55e',
-        borderRadius: 10,
+        backgroundColor: LightPalette.primary,
+        borderRadius: 12,
         paddingVertical: 14,
         alignItems: 'center',
-        marginTop: 8,
+        marginTop: 4,
     },
     buttonDisabled: {
         opacity: 0.7,
     },
     buttonText: {
-        color: '#0f172a',
-        fontSize: 16,
+        color: '#ffffff',
+        fontSize: 15,
         fontWeight: '700',
+        letterSpacing: 0.2,
+    },
+    footer: {
+        alignItems: 'center',
+        gap: 4,
+        paddingTop: 12,
+        borderTopWidth: 1,
+        borderTopColor: LightPalette.border,
+    },
+    statusRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+    },
+    statusDot: {
+        width: 8,
+        height: 8,
+        borderRadius: 999,
+        backgroundColor: LightPalette.primary,
+    },
+    statusText: {
+        fontSize: 12,
+        fontWeight: '500',
+        color: LightPalette.textSecondary,
     },
     serverHint: {
-        color: '#64748b',
         fontSize: 11,
-        textAlign: 'center',
-        marginTop: 14,
+        color: LightPalette.textFaint,
     },
 });

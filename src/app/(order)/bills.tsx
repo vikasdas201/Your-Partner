@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { StatusBar } from 'expo-status-bar';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
@@ -11,9 +12,12 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
 import { fetchBillsByRoute, formatCurrency } from '../../lib/partnerApi';
 import { usePartnerStore } from '../../store/usePartnerStore';
 import type { BillSummary } from '../../types/partner';
+
+type BillFilter = 'all' | 'pending' | 'paid';
 
 export default function OrderBoyBillsScreen() {
     const router = useRouter();
@@ -24,6 +28,7 @@ export default function OrderBoyBillsScreen() {
     const flushQueue = usePartnerStore((state) => state.flushQueue);
 
     const [bills, setBills] = useState<BillSummary[]>([]);
+    const [filter, setFilter] = useState<BillFilter>('all');
     const [loading, setLoading] = useState(Boolean(selectedRoute));
     const [error, setError] = useState<string | null>(null);
 
@@ -67,6 +72,14 @@ export default function OrderBoyBillsScreen() {
         };
     }, [selectedRoute]);
 
+    const filteredBills = useMemo(() => {
+        if (filter === 'all') return bills;
+        return bills.filter((b) => {
+            const pending = Math.max(Number(b.grand_total) - Number(b.paid_amount), 0);
+            return filter === 'pending' ? pending > 0 : pending === 0;
+        });
+    }, [bills, filter]);
+
     const handleUploadAll = async () => {
         await flushQueue();
         const remaining = usePartnerStore.getState().queue.length;
@@ -83,28 +96,44 @@ export default function OrderBoyBillsScreen() {
     };
 
     return (
-        <SafeAreaView style={styles.safeArea}>
+        <SafeAreaView style={styles.safeArea} edges={['top']}>
+            <StatusBar style="dark" />
             <View style={styles.topBar}>
-                <Pressable onPress={() => router.back()} style={styles.backButton}>
-                    <Text style={styles.backText}>← Back</Text>
-                </Pressable>
                 <View style={styles.topTitleWrap}>
-                    <Text style={styles.topTitle}>Route Bills</Text>
-                    <Text style={styles.topSubtitle}>
-                        {selectedRoute
-                            ? `${selectedRoute.route_code} — ${selectedRoute.name}`
-                            : 'No route selected'}
-                    </Text>
+                    <Pressable onPress={() => router.back()}>
+                        <Text style={styles.backText}>← Back</Text>
+                    </Pressable>
+                    <Text style={styles.topTitle}>Route Ledger</Text>
                 </View>
+                <Text style={styles.routeTag}>
+                    {selectedRoute ? selectedRoute.route_code : '—'}
+                </Text>
+            </View>
+
+            <View style={styles.segmentWrap}>
+                {(['all', 'pending', 'paid'] as BillFilter[]).map((key) => {
+                    const active = filter === key;
+                    return (
+                        <Pressable
+                            key={key}
+                            style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                            onPress={() => setFilter(key)}
+                        >
+                            <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                                {key === 'all' ? 'All' : key === 'pending' ? 'Pending' : 'Settled'}
+                            </Text>
+                        </Pressable>
+                    );
+                })}
             </View>
 
             {queue.length > 0 && (
                 <View style={styles.syncCard}>
                     <View style={styles.syncInfo}>
                         <Text style={styles.syncTitle}>
-                            Offline Queue ({queue.length})
+                            {queue.length} offline item{queue.length === 1 ? '' : 's'} queued
                         </Text>
-                        <Text style={styles.syncSub}>
+                        <Text style={styles.syncSub} numberOfLines={1}>
                             {lastSyncError ?? 'Pending upload to Spring Boot server'}
                         </Text>
                     </View>
@@ -114,9 +143,9 @@ export default function OrderBoyBillsScreen() {
                         disabled={isSyncing}
                     >
                         {isSyncing ? (
-                            <ActivityIndicator size="small" color="#0f172a" />
+                            <ActivityIndicator size="small" color="#ffffff" />
                         ) : (
-                            <Text style={styles.uploadBtnText}>Upload All</Text>
+                            <Text style={styles.uploadBtnText}>Sync</Text>
                         )}
                     </Pressable>
                 </View>
@@ -129,24 +158,27 @@ export default function OrderBoyBillsScreen() {
             )}
 
             <FlatList
-                data={bills}
+                data={filteredBills}
                 keyExtractor={(item) => item.id}
                 contentContainerStyle={styles.listContent}
                 refreshControl={
                     <RefreshControl
                         refreshing={loading}
                         onRefresh={loadBills}
-                        tintColor="#22c55e"
+                        tintColor={LightPalette.primary}
                     />
                 }
                 ListEmptyComponent={
                     loading ? (
-                        <ActivityIndicator color="#22c55e" style={{ marginTop: 40 }} />
+                        <ActivityIndicator
+                            color={LightPalette.primary}
+                            style={{ marginTop: 40 }}
+                        />
                     ) : (
                         <View style={styles.emptyCard}>
-                            <Text style={styles.emptyTitle}>No Bills Yet</Text>
+                            <Text style={styles.emptyTitle}>No Bills Found</Text>
                             <Text style={styles.emptyText}>
-                                Bills placed on this route will appear here.
+                                Bills matching this filter will appear here.
                             </Text>
                         </View>
                     )
@@ -156,134 +188,186 @@ export default function OrderBoyBillsScreen() {
                         Number(item.grand_total) - Number(item.paid_amount),
                         0
                     );
+                    const isPaid = pending === 0;
                     return (
                         <View style={styles.billCard}>
                             <View style={styles.billHeader}>
                                 <Text style={styles.billNo}>{item.bill_number}</Text>
-                                <View style={styles.statusBadge}>
-                                    <Text style={styles.statusText}>
-                                        {item.status.toUpperCase()}
-                                    </Text>
-                                </View>
-                            </View>
-                            <Text style={styles.storeName}>{item.store_name}</Text>
-                            <View style={styles.amountsRow}>
-                                <Text style={styles.totalText}>
-                                    Total: {formatCurrency(item.grand_total)}
-                                </Text>
                                 <Text
                                     style={[
-                                        styles.pendingText,
-                                        pending === 0 && styles.paidText,
+                                        styles.statusText,
+                                        isPaid ? styles.paidText : styles.pendingText,
                                     ]}
                                 >
-                                    {pending === 0
-                                        ? 'Paid'
-                                        : `Pending: ${formatCurrency(pending)}`}
+                                    {isPaid ? 'Settled' : `Due ${formatCurrency(pending)}`}
+                                </Text>
+                            </View>
+                            <View style={styles.billRow}>
+                                <Text style={styles.storeName} numberOfLines={1}>
+                                    {item.store_name}
+                                </Text>
+                                <Text style={styles.totalText}>
+                                    {formatCurrency(item.grand_total)}
                                 </Text>
                             </View>
                             <Text style={styles.dateText}>
+                                {item.status.toUpperCase()} ·{' '}
                                 {new Date(item.billed_at).toLocaleString()}
                             </Text>
                         </View>
                     );
                 }}
             />
+
+            {queue.length === 0 && (
+                <View style={styles.bottomSyncBar}>
+                    <Text style={styles.bottomSyncText}>All records synced</Text>
+                    <Text style={styles.bottomSyncCount}>0 pending</Text>
+                </View>
+            )}
         </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
-    safeArea: { flex: 1, backgroundColor: '#0f172a' },
+    safeArea: { flex: 1, backgroundColor: LightPalette.bg },
     topBar: {
         flexDirection: 'row',
-        alignItems: 'center',
+        alignItems: 'flex-end',
+        justifyContent: 'space-between',
         paddingHorizontal: 16,
         paddingVertical: 12,
-        gap: 10,
     },
-    backButton: { paddingVertical: 6, paddingRight: 4 },
-    backText: { color: '#4ade80', fontSize: 14, fontWeight: '600' },
-    topTitleWrap: { flex: 1 },
-    topTitle: { color: '#f8fafc', fontSize: 18, fontWeight: '700' },
-    topSubtitle: { color: '#94a3b8', fontSize: 12 },
+    topTitleWrap: { gap: 1 },
+    backText: { color: LightPalette.primaryText, fontSize: 12, fontWeight: '600' },
+    topTitle: { color: LightPalette.text, fontSize: 20, fontWeight: '700' },
+    routeTag: {
+        color: LightPalette.textMuted,
+        fontSize: 12,
+        fontWeight: '600',
+        fontVariant: ['tabular-nums'],
+    },
+    segmentWrap: {
+        flexDirection: 'row',
+        marginHorizontal: 16,
+        marginBottom: 12,
+        backgroundColor: '#e2e8f0',
+        borderRadius: 12,
+        padding: 3,
+    },
+    segmentBtn: {
+        flex: 1,
+        paddingVertical: 8,
+        borderRadius: 9,
+        alignItems: 'center',
+    },
+    segmentBtnActive: {
+        backgroundColor: LightPalette.surface,
+        ...cardElevation,
+    },
+    segmentText: { color: LightPalette.textSecondary, fontSize: 12, fontWeight: '600' },
+    segmentTextActive: { color: LightPalette.text, fontWeight: '700' },
     syncCard: {
         marginHorizontal: 16,
         marginBottom: 12,
-        backgroundColor: 'rgba(245, 158, 11, 0.14)',
-        borderColor: '#f59e0b',
+        backgroundColor: LightPalette.warningSoft,
+        borderColor: LightPalette.warningBorder,
         borderWidth: 1,
         borderRadius: 14,
-        padding: 14,
+        padding: 12,
         flexDirection: 'row',
         alignItems: 'center',
         gap: 10,
     },
-    syncInfo: { flex: 1, gap: 2 },
-    syncTitle: { color: '#fbbf24', fontSize: 14, fontWeight: '700' },
-    syncSub: { color: '#fde68a', fontSize: 12 },
+    syncInfo: { flex: 1, gap: 1 },
+    syncTitle: { color: '#78350f', fontSize: 13, fontWeight: '700' },
+    syncSub: { color: LightPalette.warningText, fontSize: 11 },
     uploadBtn: {
-        backgroundColor: '#f59e0b',
-        borderRadius: 10,
+        backgroundColor: LightPalette.ink,
+        borderRadius: 9,
         paddingHorizontal: 14,
-        paddingVertical: 10,
-        minWidth: 92,
+        paddingVertical: 8,
+        minWidth: 64,
         alignItems: 'center',
     },
-    uploadBtnText: { color: '#0f172a', fontSize: 13, fontWeight: '700' },
+    uploadBtnText: { color: '#ffffff', fontSize: 12, fontWeight: '700' },
     disabled: { opacity: 0.65 },
     errorBox: {
         marginHorizontal: 16,
         marginBottom: 10,
-        backgroundColor: 'rgba(239, 68, 68, 0.14)',
-        borderColor: '#ef4444',
+        backgroundColor: LightPalette.dangerSoft,
+        borderColor: LightPalette.dangerBorder,
         borderWidth: 1,
         borderRadius: 10,
         padding: 10,
     },
-    errorText: { color: '#fca5a5', fontSize: 12 },
-    listContent: { paddingHorizontal: 16, paddingBottom: 32, gap: 10 },
+    errorText: { color: LightPalette.dangerText, fontSize: 12 },
+    listContent: { paddingHorizontal: 16, paddingBottom: 80, gap: 10 },
     emptyCard: {
-        backgroundColor: '#1e293b',
-        borderRadius: 14,
+        backgroundColor: LightPalette.surface,
+        borderRadius: 16,
         padding: 20,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: LightPalette.border,
         gap: 6,
     },
-    emptyTitle: { color: '#f8fafc', fontSize: 16, fontWeight: '700' },
-    emptyText: { color: '#94a3b8', fontSize: 13 },
+    emptyTitle: { color: LightPalette.text, fontSize: 15, fontWeight: '700' },
+    emptyText: { color: LightPalette.textMuted, fontSize: 13 },
     billCard: {
-        backgroundColor: '#1e293b',
+        backgroundColor: LightPalette.surface,
         borderRadius: 14,
-        padding: 16,
+        padding: 14,
         borderWidth: 1,
-        borderColor: '#334155',
-        gap: 6,
+        borderColor: LightPalette.border,
+        gap: 5,
+        ...cardElevation,
     },
     billHeader: {
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
     },
-    billNo: { color: '#f8fafc', fontSize: 15, fontWeight: '700' },
-    statusBadge: {
-        backgroundColor: 'rgba(56, 189, 248, 0.15)',
-        borderWidth: 1,
-        borderColor: '#38bdf8',
-        borderRadius: 999,
-        paddingHorizontal: 8,
-        paddingVertical: 2,
+    billNo: {
+        color: LightPalette.text,
+        fontSize: 13,
+        fontWeight: '700',
+        fontVariant: ['tabular-nums'],
     },
-    statusText: { color: '#7dd3fc', fontSize: 10, fontWeight: '700' },
-    storeName: { color: '#cbd5e1', fontSize: 14, fontWeight: '600' },
-    amountsRow: {
+    statusText: { fontSize: 12, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    pendingText: { color: LightPalette.warningText },
+    paidText: { color: LightPalette.primaryText },
+    billRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 12,
+    },
+    storeName: { flex: 1, color: LightPalette.textSecondary, fontSize: 13 },
+    totalText: {
+        color: LightPalette.text,
+        fontSize: 14,
+        fontWeight: '700',
+        fontVariant: ['tabular-nums'],
+    },
+    dateText: { color: LightPalette.textFaint, fontSize: 11 },
+    bottomSyncBar: {
+        marginHorizontal: 16,
+        marginBottom: 20,
+        backgroundColor: LightPalette.primarySoft,
+        borderWidth: 1,
+        borderColor: LightPalette.primaryBorder,
+        borderRadius: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
         flexDirection: 'row',
         justifyContent: 'space-between',
         alignItems: 'center',
     },
-    totalText: { color: '#f8fafc', fontSize: 13, fontWeight: '600' },
-    pendingText: { color: '#fbbf24', fontSize: 13, fontWeight: '700' },
-    paidText: { color: '#4ade80' },
-    dateText: { color: '#64748b', fontSize: 11 },
+    bottomSyncText: { color: LightPalette.primaryText, fontSize: 12, fontWeight: '600' },
+    bottomSyncCount: {
+        color: LightPalette.primaryText,
+        fontSize: 11,
+        fontWeight: '600',
+        fontVariant: ['tabular-nums'],
+    },
 });

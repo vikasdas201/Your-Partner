@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { LightPalette } from '../constants/enterpriseTheme';
 import {
     fetchSessionMe,
     hasStoredSession,
@@ -74,8 +75,11 @@ export default function RootLayout() {
     if (!hasHydrated || !isAuthReady) {
         return (
             <View style={styles.loadingContainer}>
-                <StatusBar style="light" />
-                <ActivityIndicator size="large" color="#22c55e" />
+                <StatusBar style="dark" />
+                <View style={styles.brandMark}>
+                    <Text style={styles.brandMarkText}>YP</Text>
+                </View>
+                <ActivityIndicator size="small" color={LightPalette.primary} />
                 <Text style={styles.loadingText}>Starting Your Partner...</Text>
             </View>
         );
@@ -86,7 +90,7 @@ export default function RootLayout() {
 
     return (
         <>
-            <StatusBar style="light" />
+            <StatusBar style={role === 'admin' ? 'light' : 'dark'} />
             <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="index" />
 
@@ -119,14 +123,28 @@ export default function RootLayout() {
 const styles = StyleSheet.create({
     loadingContainer: {
         flex: 1,
-        backgroundColor: '#0f172a',
+        backgroundColor: LightPalette.bg,
         justifyContent: 'center',
         alignItems: 'center',
-        gap: 12,
+        gap: 14,
+    },
+    brandMark: {
+        width: 52,
+        height: 52,
+        borderRadius: 16,
+        backgroundColor: LightPalette.ink,
+        justifyContent: 'center',
+        alignItems: 'center',
+    },
+    brandMarkText: {
+        color: '#10b981',
+        fontSize: 20,
+        fontWeight: '800',
+        letterSpacing: 0.5,
     },
     loadingText: {
-        color: '#94a3b8',
-        fontSize: 14,
+        color: LightPalette.textMuted,
+        fontSize: 13,
         fontWeight: '500',
     },
 });

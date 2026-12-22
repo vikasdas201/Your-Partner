@@ -1,4 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
@@ -12,6 +13,11 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+    cardElevation,
+    LightPalette,
+    sheetElevation,
+} from '../../constants/enterpriseTheme';
 import { ApiError } from '../../lib/api';
 import { type BillPdfPayload, exportAndShareBillPdf } from '../../lib/billPdf';
 import {
@@ -218,7 +224,7 @@ export default function OrderBoyBillingScreen() {
         const offerPdf = (title: string, message: string, isOfflinePending: boolean) => {
             Alert.alert(title, message, [
                 {
-                    text: 'Export PDF',
+                    text: 'Share PDF',
                     onPress: async () => {
                         try {
                             await exportAndShareBillPdf(makePdfPayload(isOfflinePending));
@@ -247,8 +253,8 @@ export default function OrderBoyBillingScreen() {
             });
             setCart({});
             offerPdf(
-                'Bill Created',
-                `${res.bill_number} confirmed · Total ${formatCurrency(res.grand_total)}`,
+                'Invoice Confirmed',
+                `${res.bill_number} · Total ${formatCurrency(res.grand_total)}`,
                 false
             );
         } catch (err) {
@@ -270,7 +276,7 @@ export default function OrderBoyBillingScreen() {
             setCart({});
             offerPdf(
                 'Saved Offline',
-                `${billNumber} queued locally (${formatCurrency(summary.grandTotal)}). Upload from Routes when back online.`,
+                `${billNumber} queued locally (${formatCurrency(summary.grandTotal)}). Sync from Routes when online.`,
                 true
             );
         } finally {
@@ -279,26 +285,25 @@ export default function OrderBoyBillingScreen() {
     };
 
     return (
-        <SafeAreaView style={styles.safeArea}>
+        <SafeAreaView style={styles.safeArea} edges={['top']}>
+            <StatusBar style="dark" />
             <View style={styles.topBar}>
-                <Pressable onPress={() => router.back()} style={styles.backButton}>
+                <Pressable onPress={() => router.back()}>
                     <Text style={styles.backText}>← Stores</Text>
                 </Pressable>
-                <View style={styles.topTitleWrap}>
-                    <Text style={styles.topTitle} numberOfLines={1}>
-                        {params.storeName || 'New Bill'}
-                    </Text>
-                    <Text style={styles.topSubtitle}>
-                        {selectedRoute?.route_code ?? ''} · Live Stock Catalog
-                    </Text>
-                </View>
+                <Text style={styles.topTitle} numberOfLines={1}>
+                    {params.storeName || 'New Bill'}
+                </Text>
+                <Text style={styles.topMeta}>
+                    {params.storeGstin ? `GSTIN ${params.storeGstin}` : `${selectedRoute?.route_code ?? ''} · Live Stock Catalog`}
+                </Text>
             </View>
 
             <View style={styles.searchWrap}>
                 <TextInput
                     style={styles.searchInput}
-                    placeholder="Search items by name, SKU, or HSN..."
-                    placeholderTextColor="#94a3b8"
+                    placeholder="Search items by name, SKU, or HSN"
+                    placeholderTextColor={LightPalette.textFaint}
                     value={search}
                     onChangeText={setSearch}
                 />
@@ -318,17 +323,20 @@ export default function OrderBoyBillingScreen() {
                     <RefreshControl
                         refreshing={loading}
                         onRefresh={loadInventory}
-                        tintColor="#22c55e"
+                        tintColor={LightPalette.primary}
                     />
                 }
                 ListEmptyComponent={
                     loading ? (
-                        <ActivityIndicator color="#22c55e" style={{ marginTop: 40 }} />
+                        <ActivityIndicator
+                            color={LightPalette.primary}
+                            style={{ marginTop: 40 }}
+                        />
                     ) : (
                         <View style={styles.emptyCard}>
                             <Text style={styles.emptyTitle}>No Catalog Items</Text>
                             <Text style={styles.emptyText}>
-                                Add items to the inventory table in PostgreSQL to start billing.
+                                Add items to the inventory table to start billing.
                             </Text>
                         </View>
                     )
@@ -338,6 +346,13 @@ export default function OrderBoyBillingScreen() {
                     const qty = entry?.qty ?? 0;
                     const outOfStock = item.stock_qty <= 0;
                     const lowStock = !outOfStock && item.stock_qty <= item.reorder_level;
+                    const lineTotal =
+                        qty > 0
+                            ? round2(
+                                  Math.max(Number(item.selling_price) * qty - (entry?.discount ?? 0), 0) *
+                                      (1 + Number(item.gst_rate) / 100)
+                              )
+                            : 0;
 
                     return (
                         <View style={[styles.itemCard, qty > 0 && styles.itemCardActive]}>
@@ -369,7 +384,11 @@ export default function OrderBoyBillingScreen() {
                                                   : styles.stockTextOk,
                                         ]}
                                     >
-                                        {outOfStock ? 'Out' : `Stock: ${item.stock_qty}`}
+                                        {outOfStock
+                                            ? 'Out'
+                                            : lowStock
+                                              ? `${item.stock_qty} left`
+                                              : `${item.stock_qty} in stock`}
                                     </Text>
                                 </View>
                             </View>
@@ -377,34 +396,47 @@ export default function OrderBoyBillingScreen() {
                             <View style={styles.controlsRow}>
                                 <View style={styles.stepper}>
                                     <Pressable
-                                        style={styles.stepBtn}
+                                        style={[styles.stepBtnMinus, qty <= 0 && styles.disabled]}
                                         onPress={() => setQty(item, qty - 1)}
                                         disabled={qty <= 0}
                                     >
-                                        <Text style={styles.stepText}>−</Text>
+                                        <Text style={styles.stepMinusText}>−</Text>
                                     </Pressable>
                                     <Text style={styles.qtyValue}>{qty}</Text>
                                     <Pressable
-                                        style={[styles.stepBtn, outOfStock && styles.disabled]}
+                                        style={[
+                                            styles.stepBtnPlus,
+                                            (outOfStock || qty >= item.stock_qty) &&
+                                                styles.disabled,
+                                        ]}
                                         onPress={() => setQty(item, qty + 1)}
                                         disabled={outOfStock || qty >= item.stock_qty}
                                     >
-                                        <Text style={styles.stepText}>+</Text>
+                                        <Text style={styles.stepPlusText}>+</Text>
                                     </Pressable>
                                 </View>
 
-                                {qty > 0 && (
-                                    <View style={styles.discountWrap}>
-                                        <Text style={styles.discLabel}>Disc ₹</Text>
-                                        <TextInput
-                                            style={styles.discInput}
-                                            keyboardType="decimal-pad"
-                                            placeholder="0"
-                                            placeholderTextColor="#64748b"
-                                            value={entry?.discount ? String(entry.discount) : ''}
-                                            onChangeText={(v) => setDiscount(item.id, v)}
-                                        />
+                                {qty > 0 ? (
+                                    <View style={styles.rightCluster}>
+                                        <View style={styles.discountWrap}>
+                                            <Text style={styles.discLabel}>Disc</Text>
+                                            <TextInput
+                                                style={styles.discInput}
+                                                keyboardType="decimal-pad"
+                                                placeholder="₹0"
+                                                placeholderTextColor={LightPalette.textFaint}
+                                                value={
+                                                    entry?.discount ? String(entry.discount) : ''
+                                                }
+                                                onChangeText={(v) => setDiscount(item.id, v)}
+                                            />
+                                        </View>
+                                        <Text style={styles.lineTotalText}>
+                                            {formatCurrency(lineTotal)}
+                                        </Text>
                                     </View>
+                                ) : (
+                                    <Text style={styles.tapHint}>—</Text>
                                 )}
                             </View>
                         </View>
@@ -415,9 +447,10 @@ export default function OrderBoyBillingScreen() {
             <View style={styles.footer}>
                 <View style={styles.totalsRow}>
                     <Text style={styles.totalMeta}>
-                        Sub {formatCurrency(summary.subtotal)} · CGST{' '}
-                        {formatCurrency(summary.cgstTotal)} · SGST{' '}
-                        {formatCurrency(summary.sgstTotal)}
+                        Sub {formatCurrency(summary.subtotal)}
+                    </Text>
+                    <Text style={styles.totalMeta}>
+                        Tax {formatCurrency(summary.cgstTotal + summary.sgstTotal)}
                     </Text>
                 </View>
                 <View style={styles.footerActionRow}>
@@ -438,7 +471,7 @@ export default function OrderBoyBillingScreen() {
                         disabled={summary.apiLines.length === 0 || submitting}
                     >
                         {submitting ? (
-                            <ActivityIndicator size="small" color="#0f172a" />
+                            <ActivityIndicator size="small" color="#ffffff" />
                         ) : (
                             <Text style={styles.placeButtonText}>Place Bill</Text>
                         )}
@@ -450,139 +483,186 @@ export default function OrderBoyBillingScreen() {
 }
 
 const styles = StyleSheet.create({
-    safeArea: { flex: 1, backgroundColor: '#0f172a' },
+    safeArea: { flex: 1, backgroundColor: LightPalette.bg },
     topBar: {
-        flexDirection: 'row',
-        alignItems: 'center',
         paddingHorizontal: 16,
-        paddingVertical: 12,
-        gap: 10,
+        paddingTop: 10,
+        paddingBottom: 10,
+        gap: 2,
     },
-    backButton: { paddingVertical: 6, paddingRight: 4 },
-    backText: { color: '#4ade80', fontSize: 14, fontWeight: '600' },
-    topTitleWrap: { flex: 1 },
-    topTitle: { color: '#f8fafc', fontSize: 18, fontWeight: '700' },
-    topSubtitle: { color: '#94a3b8', fontSize: 12 },
+    backText: { color: LightPalette.primaryText, fontSize: 12, fontWeight: '600' },
+    topTitle: { color: LightPalette.text, fontSize: 19, fontWeight: '700' },
+    topMeta: {
+        color: LightPalette.textMuted,
+        fontSize: 12,
+        fontVariant: ['tabular-nums'],
+    },
     searchWrap: { paddingHorizontal: 16, paddingBottom: 10 },
     searchInput: {
-        backgroundColor: '#1e293b',
-        color: '#f8fafc',
-        borderRadius: 10,
+        backgroundColor: LightPalette.surface,
+        color: LightPalette.text,
+        borderRadius: 12,
         paddingHorizontal: 14,
         paddingVertical: 10,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: LightPalette.border,
         fontSize: 14,
     },
     errorBox: {
         marginHorizontal: 16,
         marginBottom: 10,
-        backgroundColor: 'rgba(239, 68, 68, 0.14)',
-        borderColor: '#ef4444',
+        backgroundColor: LightPalette.dangerSoft,
+        borderColor: LightPalette.dangerBorder,
         borderWidth: 1,
         borderRadius: 10,
         padding: 10,
     },
-    errorText: { color: '#fca5a5', fontSize: 12 },
+    errorText: { color: LightPalette.dangerText, fontSize: 12 },
     listContent: { paddingHorizontal: 16, paddingBottom: 140, gap: 10 },
     emptyCard: {
-        backgroundColor: '#1e293b',
-        borderRadius: 14,
+        backgroundColor: LightPalette.surface,
+        borderRadius: 16,
         padding: 20,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: LightPalette.border,
         gap: 6,
     },
-    emptyTitle: { color: '#f8fafc', fontSize: 16, fontWeight: '700' },
-    emptyText: { color: '#94a3b8', fontSize: 13 },
+    emptyTitle: { color: LightPalette.text, fontSize: 15, fontWeight: '700' },
+    emptyText: { color: LightPalette.textMuted, fontSize: 13 },
     itemCard: {
-        backgroundColor: '#1e293b',
-        borderRadius: 14,
+        backgroundColor: LightPalette.surface,
+        borderRadius: 16,
         padding: 14,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: LightPalette.border,
         gap: 10,
+        ...cardElevation,
     },
     itemCardActive: {
-        borderColor: '#22c55e',
-        backgroundColor: 'rgba(34, 197, 94, 0.08)',
+        borderColor: LightPalette.primary,
     },
     itemHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
     itemInfo: { flex: 1, gap: 2 },
-    itemName: { color: '#f8fafc', fontSize: 15, fontWeight: '700' },
-    itemMeta: { color: '#94a3b8', fontSize: 12 },
-    stockBadge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1 },
-    stockOk: { backgroundColor: 'rgba(34, 197, 94, 0.14)', borderColor: '#22c55e' },
-    stockLow: { backgroundColor: 'rgba(245, 158, 11, 0.14)', borderColor: '#f59e0b' },
-    stockOut: { backgroundColor: 'rgba(239, 68, 68, 0.14)', borderColor: '#ef4444' },
-    stockText: { fontSize: 11, fontWeight: '700' },
-    stockTextOk: { color: '#4ade80' },
-    stockTextLow: { color: '#fbbf24' },
-    stockTextOut: { color: '#fca5a5' },
+    itemName: { color: LightPalette.text, fontSize: 14, fontWeight: '700' },
+    itemMeta: {
+        color: LightPalette.textMuted,
+        fontSize: 12,
+        fontVariant: ['tabular-nums'],
+    },
+    stockBadge: { borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3, borderWidth: 1 },
+    stockOk: {
+        backgroundColor: LightPalette.primarySoft,
+        borderColor: LightPalette.primaryBorder,
+    },
+    stockLow: {
+        backgroundColor: LightPalette.warningSoft,
+        borderColor: LightPalette.warningBorder,
+    },
+    stockOut: {
+        backgroundColor: LightPalette.dangerSoft,
+        borderColor: LightPalette.dangerBorder,
+    },
+    stockText: { fontSize: 11, fontWeight: '700', fontVariant: ['tabular-nums'] },
+    stockTextOk: { color: LightPalette.primaryText },
+    stockTextLow: { color: LightPalette.warningText },
+    stockTextOut: { color: LightPalette.dangerText },
     controlsRow: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
-        gap: 12,
+        gap: 10,
     },
     stepper: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    stepBtn: {
-        width: 34,
-        height: 34,
-        borderRadius: 8,
-        backgroundColor: '#0f172a',
-        borderWidth: 1,
-        borderColor: '#334155',
+    stepBtnMinus: {
+        width: 32,
+        height: 32,
+        borderRadius: 9,
+        backgroundColor: LightPalette.surfaceMuted,
         alignItems: 'center',
         justifyContent: 'center',
     },
-    stepText: { color: '#f8fafc', fontSize: 18, fontWeight: '700' },
-    qtyValue: { color: '#f8fafc', fontSize: 16, fontWeight: '700', minWidth: 26, textAlign: 'center' },
-    discountWrap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    discLabel: { color: '#94a3b8', fontSize: 12, fontWeight: '600' },
+    stepMinusText: { color: LightPalette.text, fontSize: 18, fontWeight: '700' },
+    stepBtnPlus: {
+        width: 32,
+        height: 32,
+        borderRadius: 9,
+        backgroundColor: LightPalette.ink,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    stepPlusText: { color: '#ffffff', fontSize: 18, fontWeight: '700' },
+    qtyValue: {
+        color: LightPalette.text,
+        fontSize: 14,
+        fontWeight: '700',
+        minWidth: 24,
+        textAlign: 'center',
+        fontVariant: ['tabular-nums'],
+    },
+    rightCluster: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    discountWrap: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+    discLabel: { color: LightPalette.textMuted, fontSize: 11, fontWeight: '600' },
     discInput: {
-        width: 72,
-        backgroundColor: '#0f172a',
-        color: '#f8fafc',
+        width: 58,
+        backgroundColor: LightPalette.bg,
+        color: LightPalette.text,
         borderRadius: 8,
         borderWidth: 1,
-        borderColor: '#334155',
-        paddingHorizontal: 10,
-        paddingVertical: 6,
-        fontSize: 13,
+        borderColor: LightPalette.border,
+        paddingHorizontal: 8,
+        paddingVertical: 5,
+        fontSize: 12,
         textAlign: 'right',
+        fontVariant: ['tabular-nums'],
     },
+    lineTotalText: {
+        color: LightPalette.text,
+        fontSize: 13,
+        fontWeight: '700',
+        fontVariant: ['tabular-nums'],
+    },
+    tapHint: { color: LightPalette.textFaint, fontSize: 14, fontWeight: '600' },
     footer: {
         position: 'absolute',
         left: 0,
         right: 0,
         bottom: 0,
-        backgroundColor: '#1e293b',
+        backgroundColor: LightPalette.surface,
         borderTopWidth: 1,
-        borderColor: '#334155',
+        borderColor: LightPalette.border,
         paddingHorizontal: 16,
         paddingTop: 10,
-        paddingBottom: 22,
+        paddingBottom: 24,
         gap: 8,
+        ...sheetElevation,
     },
     totalsRow: { flexDirection: 'row', justifyContent: 'space-between' },
-    totalMeta: { color: '#94a3b8', fontSize: 11 },
+    totalMeta: {
+        color: LightPalette.textMuted,
+        fontSize: 12,
+        fontVariant: ['tabular-nums'],
+    },
     footerActionRow: {
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: 12,
     },
-    grandLabel: { color: '#cbd5e1', fontSize: 12 },
-    grandValue: { color: '#4ade80', fontSize: 22, fontWeight: '800' },
+    grandLabel: { color: LightPalette.textMuted, fontSize: 11, fontWeight: '500' },
+    grandValue: {
+        color: LightPalette.text,
+        fontSize: 21,
+        fontWeight: '800',
+        fontVariant: ['tabular-nums'],
+    },
     placeButton: {
-        backgroundColor: '#22c55e',
+        backgroundColor: LightPalette.primary,
         borderRadius: 12,
-        paddingHorizontal: 24,
+        paddingHorizontal: 26,
         paddingVertical: 14,
-        minWidth: 128,
+        minWidth: 130,
         alignItems: 'center',
     },
-    placeButtonText: { color: '#0f172a', fontSize: 15, fontWeight: '700' },
-    disabled: { opacity: 0.55 },
+    placeButtonText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
+    disabled: { opacity: 0.45 },
 });

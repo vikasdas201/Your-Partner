@@ -1,5 +1,6 @@
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
@@ -16,6 +17,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
 import { ApiError } from '../../lib/api';
 import {
     createStore,
@@ -34,18 +36,16 @@ export default function OrderBoyStoresScreen() {
     const enqueueAction = usePartnerStore((state) => state.enqueueAction);
 
     const [stores, setStores] = useState<Store[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(Boolean(selectedRoute));
     const [search, setSearch] = useState('');
     const [error, setError] = useState<string | null>(null);
 
-    // Add Store Modal state
     const [showAddModal, setShowAddModal] = useState(false);
     const [newName, setNewName] = useState('');
     const [newPhone, setNewPhone] = useState('');
     const [newGstin, setNewGstin] = useState('');
     const [creatingStore, setCreatingStore] = useState(false);
 
-    // GPS Onboarding Modal state
     const [onboardingStore, setOnboardingStore] = useState<Store | null>(null);
     const [addrText, setAddrText] = useState('');
     const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -99,6 +99,7 @@ export default function OrderBoyStoresScreen() {
             (s) =>
                 s.name.toLowerCase().includes(q) ||
                 (s.phone ?? '').toLowerCase().includes(q) ||
+                (s.gstin ?? '').toLowerCase().includes(q) ||
                 (s.address ?? '').toLowerCase().includes(q)
         );
     }, [stores, search]);
@@ -149,14 +150,12 @@ export default function OrderBoyStoresScreen() {
                     ]
                         .filter(Boolean)
                         .join(', ');
-                    if (formatted && !addrText.trim()) {
-                        setAddrText(formatted);
-                    } else if (formatted) {
+                    if (formatted) {
                         setAddrText(formatted);
                     }
                 }
             } catch {
-                // Reverse geocoding can fail offline; coordinates are still saved
+                // Reverse geocoding can fail offline; coordinates remain locked
             }
         } catch (err) {
             Alert.alert(
@@ -176,7 +175,7 @@ export default function OrderBoyStoresScreen() {
             return;
         }
         if (!coords) {
-            Alert.alert('Missing GPS', 'Tap "Capture Current GPS" first to lock store coordinates.');
+            Alert.alert('Missing GPS', 'Tap "Capture Current GPS" first to lock coordinates.');
             return;
         }
 
@@ -195,7 +194,6 @@ export default function OrderBoyStoresScreen() {
                 Alert.alert('Save Failed', err.message);
                 return;
             }
-            // Queue offline on network/server failure
             enqueueAction({
                 id: generateClientSyncId('addr'),
                 type: 'CAPTURE_STORE_ADDRESS',
@@ -224,7 +222,7 @@ export default function OrderBoyStoresScreen() {
             setOnboardingStore(null);
             Alert.alert(
                 'Saved Offline',
-                'Store address & GPS queued locally. Upload it from Routes when back online.'
+                'Store address & GPS queued locally. Sync from Routes when online.'
             );
         } finally {
             setSavingAddress(false);
@@ -288,6 +286,7 @@ export default function OrderBoyStoresScreen() {
     if (!selectedRoute) {
         return (
             <SafeAreaView style={styles.safeArea}>
+                <StatusBar style="dark" />
                 <View style={styles.centered}>
                     <Text style={styles.emptyTitle}>No Route Selected</Text>
                     <Pressable style={styles.primaryButton} onPress={() => router.back()}>
@@ -299,14 +298,14 @@ export default function OrderBoyStoresScreen() {
     }
 
     return (
-        <SafeAreaView style={styles.safeArea}>
+        <SafeAreaView style={styles.safeArea} edges={['top']}>
+            <StatusBar style="dark" />
             <View style={styles.topBar}>
-                <Pressable onPress={() => router.back()} style={styles.backButton}>
-                    <Text style={styles.backText}>← Routes</Text>
-                </Pressable>
                 <View style={styles.topTitleWrap}>
-                    <Text style={styles.topTitle}>{selectedRoute.route_code}</Text>
-                    <Text style={styles.topSubtitle} numberOfLines={1}>
+                    <Pressable onPress={() => router.back()}>
+                        <Text style={styles.backText}>← {selectedRoute.route_code}</Text>
+                    </Pressable>
+                    <Text style={styles.topTitle} numberOfLines={1}>
                         {selectedRoute.name}
                     </Text>
                 </View>
@@ -318,8 +317,8 @@ export default function OrderBoyStoresScreen() {
             <View style={styles.toolbar}>
                 <TextInput
                     style={styles.searchInput}
-                    placeholder="Search stores by name, phone, or area..."
-                    placeholderTextColor="#94a3b8"
+                    placeholder="Search name, phone, or GSTIN"
+                    placeholderTextColor={LightPalette.textFaint}
                     value={search}
                     onChangeText={setSearch}
                 />
@@ -345,12 +344,15 @@ export default function OrderBoyStoresScreen() {
                     <RefreshControl
                         refreshing={loading}
                         onRefresh={loadStores}
-                        tintColor="#22c55e"
+                        tintColor={LightPalette.primary}
                     />
                 }
                 ListEmptyComponent={
                     loading ? (
-                        <ActivityIndicator color="#22c55e" style={{ marginTop: 40 }} />
+                        <ActivityIndicator
+                            color={LightPalette.primary}
+                            style={{ marginTop: 40 }}
+                        />
                     ) : (
                         <View style={styles.emptyCard}>
                             <Text style={styles.emptyTitle}>No Stores Found</Text>
@@ -363,7 +365,12 @@ export default function OrderBoyStoresScreen() {
                 renderItem={({ item }) => (
                     <View style={styles.storeCard}>
                         <View style={styles.storeHeader}>
-                            <Text style={styles.storeName}>{item.name}</Text>
+                            <View style={styles.storeNameWrap}>
+                                <Text style={styles.storeName}>{item.name}</Text>
+                                {item.phone ? (
+                                    <Text style={styles.phoneText}>{item.phone}</Text>
+                                ) : null}
+                            </View>
                             <View
                                 style={[
                                     styles.badge,
@@ -380,57 +387,87 @@ export default function OrderBoyStoresScreen() {
                                             : styles.badgeTextPending,
                                     ]}
                                 >
-                                    {item.address_verified ? 'GPS Verified' : 'Needs GPS'}
+                                    {item.address_verified ? 'Verified' : 'Needs GPS'}
                                 </Text>
                             </View>
                         </View>
 
-                        {item.phone ? <Text style={styles.meta}>Phone: {item.phone}</Text> : null}
                         {item.address ? (
-                            <Text style={styles.meta} numberOfLines={2}>
+                            <Text style={styles.addressText} numberOfLines={2}>
                                 {item.address}
                             </Text>
                         ) : (
-                            <Text style={styles.metaMuted}>No address captured yet</Text>
+                            <View style={styles.dashedHint}>
+                                <Text style={styles.dashedHintText}>
+                                    Capture coordinates on first visit
+                                </Text>
+                            </View>
                         )}
-                        <Text style={styles.creditText}>
-                            Pending Credit: {formatCurrency(item.credit_balance)}
-                        </Text>
+
+                        <View style={styles.creditRow}>
+                            <Text style={styles.creditLabel}>Outstanding</Text>
+                            <Text style={styles.creditValue}>
+                                {formatCurrency(item.credit_balance)}
+                            </Text>
+                        </View>
 
                         <View style={styles.actionsRow}>
                             <Pressable
-                                style={styles.secondaryButton}
+                                style={
+                                    item.address_verified
+                                        ? styles.secondaryButton
+                                        : styles.darkButton
+                                }
                                 onPress={() => openGpsModal(item)}
                             >
-                                <Text style={styles.secondaryButtonText}>
-                                    {item.address_verified ? 'Update GPS' : 'Capture GPS'}
+                                <Text
+                                    style={
+                                        item.address_verified
+                                            ? styles.secondaryButtonText
+                                            : styles.darkButtonText
+                                    }
+                                >
+                                    {item.address_verified ? 'Update Pin' : 'Capture GPS'}
                                 </Text>
                             </Pressable>
                             <Pressable
-                                style={styles.primaryButton}
+                                style={
+                                    item.address_verified
+                                        ? styles.primaryButton
+                                        : styles.secondaryButton
+                                }
                                 onPress={() => handleOpenBilling(item)}
                             >
-                                <Text style={styles.primaryButtonText}>Create Bill</Text>
+                                <Text
+                                    style={
+                                        item.address_verified
+                                            ? styles.primaryButtonText
+                                            : styles.secondaryButtonText
+                                    }
+                                >
+                                    Create Bill
+                                </Text>
                             </Pressable>
                         </View>
                     </View>
                 )}
             />
 
-            {/* Add Store Modal */}
+            {/* Add Store Sheet */}
             <Modal visible={showAddModal} transparent animationType="slide">
                 <KeyboardAvoidingView
                     style={styles.modalOverlay}
                     behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                 >
                     <View style={styles.modalCard}>
+                        <View style={styles.sheetHandle} />
                         <Text style={styles.modalTitle}>Add New Store</Text>
 
                         <Text style={styles.label}>Store Name *</Text>
                         <TextInput
                             style={styles.input}
                             placeholder="e.g. Shree Ganesh Traders"
-                            placeholderTextColor="#64748b"
+                            placeholderTextColor={LightPalette.textFaint}
                             value={newName}
                             onChangeText={setNewName}
                         />
@@ -439,7 +476,7 @@ export default function OrderBoyStoresScreen() {
                         <TextInput
                             style={styles.input}
                             placeholder="9876543210"
-                            placeholderTextColor="#64748b"
+                            placeholderTextColor={LightPalette.textFaint}
                             keyboardType="phone-pad"
                             value={newPhone}
                             onChangeText={setNewPhone}
@@ -449,7 +486,7 @@ export default function OrderBoyStoresScreen() {
                         <TextInput
                             style={styles.input}
                             placeholder="27ABCDE1234F1Z5"
-                            placeholderTextColor="#64748b"
+                            placeholderTextColor={LightPalette.textFaint}
                             autoCapitalize="characters"
                             value={newGstin}
                             onChangeText={setNewGstin}
@@ -468,7 +505,7 @@ export default function OrderBoyStoresScreen() {
                                 disabled={creatingStore}
                             >
                                 {creatingStore ? (
-                                    <ActivityIndicator size="small" color="#0f172a" />
+                                    <ActivityIndicator size="small" color="#ffffff" />
                                 ) : (
                                     <Text style={styles.primaryButtonText}>Save Store</Text>
                                 )}
@@ -478,25 +515,26 @@ export default function OrderBoyStoresScreen() {
                 </KeyboardAvoidingView>
             </Modal>
 
-            {/* GPS & Address Onboarding Modal */}
+            {/* GPS Onboarding Sheet */}
             <Modal visible={Boolean(onboardingStore)} transparent animationType="slide">
                 <KeyboardAvoidingView
                     style={styles.modalOverlay}
                     behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                 >
                     <View style={styles.modalCard}>
+                        <View style={styles.sheetHandle} />
                         <Text style={styles.modalTitle}>Store GPS Onboarding</Text>
                         <Text style={styles.modalSubtitle}>{onboardingStore?.name}</Text>
 
                         <Pressable
-                            style={[styles.gpsButton, capturingGps && styles.disabled]}
+                            style={[styles.darkButton, styles.gpsBtn, capturingGps && styles.disabled]}
                             onPress={captureCurrentGps}
                             disabled={capturingGps}
                         >
                             {capturingGps ? (
-                                <ActivityIndicator size="small" color="#0f172a" />
+                                <ActivityIndicator size="small" color="#ffffff" />
                             ) : (
-                                <Text style={styles.gpsButtonText}>Capture Current GPS</Text>
+                                <Text style={styles.darkButtonText}>Capture Current GPS</Text>
                             )}
                         </Pressable>
 
@@ -510,7 +548,7 @@ export default function OrderBoyStoresScreen() {
                         <TextInput
                             style={[styles.input, styles.textArea]}
                             placeholder="Shop no., landmark, street, area..."
-                            placeholderTextColor="#64748b"
+                            placeholderTextColor={LightPalette.textFaint}
                             multiline
                             value={addrText}
                             onChangeText={setAddrText}
@@ -529,7 +567,7 @@ export default function OrderBoyStoresScreen() {
                                 disabled={savingAddress}
                             >
                                 {savingAddress ? (
-                                    <ActivityIndicator size="small" color="#0f172a" />
+                                    <ActivityIndicator size="small" color="#ffffff" />
                                 ) : (
                                     <Text style={styles.primaryButtonText}>Save Location</Text>
                                 )}
@@ -543,27 +581,26 @@ export default function OrderBoyStoresScreen() {
 }
 
 const styles = StyleSheet.create({
-    safeArea: { flex: 1, backgroundColor: '#0f172a' },
+    safeArea: { flex: 1, backgroundColor: LightPalette.bg },
     centered: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, padding: 20 },
     topBar: {
         flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'space-between',
         paddingHorizontal: 16,
         paddingVertical: 12,
         gap: 10,
     },
-    backButton: { paddingVertical: 6, paddingRight: 4 },
-    backText: { color: '#4ade80', fontSize: 14, fontWeight: '600' },
     topTitleWrap: { flex: 1 },
-    topTitle: { color: '#f8fafc', fontSize: 18, fontWeight: '700' },
-    topSubtitle: { color: '#94a3b8', fontSize: 12 },
+    backText: { color: LightPalette.primaryText, fontSize: 12, fontWeight: '600' },
+    topTitle: { color: LightPalette.text, fontSize: 19, fontWeight: '700', marginTop: 1 },
     addBtn: {
-        backgroundColor: '#22c55e',
-        paddingHorizontal: 12,
-        paddingVertical: 8,
+        backgroundColor: LightPalette.ink,
+        paddingHorizontal: 13,
+        paddingVertical: 9,
         borderRadius: 10,
     },
-    addBtnText: { color: '#0f172a', fontSize: 13, fontWeight: '700' },
+    addBtnText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
     toolbar: {
         flexDirection: 'row',
         paddingHorizontal: 16,
@@ -572,132 +609,177 @@ const styles = StyleSheet.create({
     },
     searchInput: {
         flex: 1,
-        backgroundColor: '#1e293b',
-        color: '#f8fafc',
-        borderRadius: 10,
+        backgroundColor: LightPalette.surface,
+        color: LightPalette.text,
+        borderRadius: 12,
         paddingHorizontal: 14,
         paddingVertical: 10,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: LightPalette.border,
         fontSize: 14,
     },
     billsChip: {
-        backgroundColor: '#1e293b',
+        backgroundColor: LightPalette.surface,
         borderWidth: 1,
-        borderColor: '#334155',
-        borderRadius: 10,
+        borderColor: LightPalette.border,
+        borderRadius: 12,
         paddingHorizontal: 14,
         justifyContent: 'center',
     },
-    billsChipText: { color: '#f8fafc', fontSize: 13, fontWeight: '600' },
+    billsChipText: { color: LightPalette.textSecondary, fontSize: 13, fontWeight: '600' },
     errorBox: {
         marginHorizontal: 16,
         marginBottom: 10,
-        backgroundColor: 'rgba(239, 68, 68, 0.14)',
-        borderColor: '#ef4444',
+        backgroundColor: LightPalette.dangerSoft,
+        borderColor: LightPalette.dangerBorder,
         borderWidth: 1,
         borderRadius: 10,
         padding: 10,
     },
-    errorText: { color: '#fca5a5', fontSize: 12 },
+    errorText: { color: LightPalette.dangerText, fontSize: 12 },
     listContent: { paddingHorizontal: 16, paddingBottom: 32, gap: 12 },
     storeCard: {
-        backgroundColor: '#1e293b',
-        borderRadius: 14,
+        backgroundColor: LightPalette.surface,
+        borderRadius: 16,
         padding: 16,
         borderWidth: 1,
-        borderColor: '#334155',
-        gap: 6,
+        borderColor: LightPalette.border,
+        gap: 10,
+        ...cardElevation,
     },
     storeHeader: {
         flexDirection: 'row',
-        alignItems: 'center',
+        alignItems: 'flex-start',
         justifyContent: 'space-between',
         gap: 8,
     },
-    storeName: { flex: 1, color: '#f8fafc', fontSize: 16, fontWeight: '700' },
-    badge: { borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1 },
+    storeNameWrap: { flex: 1, gap: 2 },
+    storeName: { color: LightPalette.text, fontSize: 15, fontWeight: '700' },
+    phoneText: {
+        color: LightPalette.textMuted,
+        fontSize: 12,
+        fontVariant: ['tabular-nums'],
+    },
+    badge: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3, borderWidth: 1 },
     badgeVerified: {
-        backgroundColor: 'rgba(34, 197, 94, 0.15)',
-        borderColor: '#22c55e',
+        backgroundColor: LightPalette.primarySoft,
+        borderColor: LightPalette.primaryBorder,
     },
     badgePending: {
-        backgroundColor: 'rgba(245, 158, 11, 0.15)',
-        borderColor: '#f59e0b',
+        backgroundColor: LightPalette.warningSoft,
+        borderColor: LightPalette.warningBorder,
     },
     badgeText: { fontSize: 11, fontWeight: '700' },
-    badgeTextVerified: { color: '#4ade80' },
-    badgeTextPending: { color: '#fbbf24' },
-    meta: { color: '#cbd5e1', fontSize: 13 },
-    metaMuted: { color: '#64748b', fontSize: 13, fontStyle: 'italic' },
-    creditText: { color: '#fbbf24', fontSize: 12, fontWeight: '600', marginTop: 2 },
-    actionsRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
+    badgeTextVerified: { color: LightPalette.primaryText },
+    badgeTextPending: { color: LightPalette.warningText },
+    addressText: { color: LightPalette.textSecondary, fontSize: 12, lineHeight: 17 },
+    dashedHint: {
+        backgroundColor: LightPalette.bg,
+        borderWidth: 1,
+        borderStyle: 'dashed',
+        borderColor: LightPalette.borderStrong,
+        borderRadius: 9,
+        paddingHorizontal: 10,
+        paddingVertical: 8,
+    },
+    dashedHintText: { color: LightPalette.textSecondary, fontSize: 12 },
+    creditRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingTop: 8,
+        borderTopWidth: 1,
+        borderTopColor: LightPalette.surfaceMuted,
+    },
+    creditLabel: { color: LightPalette.textMuted, fontSize: 12 },
+    creditValue: {
+        color: LightPalette.warningText,
+        fontSize: 13,
+        fontWeight: '700',
+        fontVariant: ['tabular-nums'],
+    },
+    actionsRow: { flexDirection: 'row', gap: 8 },
     primaryButton: {
         flex: 1,
-        backgroundColor: '#22c55e',
+        backgroundColor: LightPalette.primary,
         borderRadius: 10,
         paddingVertical: 11,
         alignItems: 'center',
         justifyContent: 'center',
     },
-    primaryButtonText: { color: '#0f172a', fontSize: 14, fontWeight: '700' },
+    primaryButtonText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
+    darkButton: {
+        flex: 1,
+        backgroundColor: LightPalette.ink,
+        borderRadius: 10,
+        paddingVertical: 11,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    darkButtonText: { color: '#ffffff', fontSize: 13, fontWeight: '700' },
+    gpsBtn: { flex: 0, paddingVertical: 12 },
     secondaryButton: {
         flex: 1,
-        backgroundColor: '#0f172a',
+        backgroundColor: LightPalette.surface,
         borderRadius: 10,
         paddingVertical: 11,
         alignItems: 'center',
         justifyContent: 'center',
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: LightPalette.border,
     },
-    secondaryButtonText: { color: '#f8fafc', fontSize: 14, fontWeight: '600' },
+    secondaryButtonText: { color: LightPalette.textSecondary, fontSize: 13, fontWeight: '600' },
     disabled: { opacity: 0.65 },
     emptyCard: {
-        backgroundColor: '#1e293b',
-        borderRadius: 14,
+        backgroundColor: LightPalette.surface,
+        borderRadius: 16,
         padding: 20,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: LightPalette.border,
         gap: 6,
     },
-    emptyTitle: { color: '#f8fafc', fontSize: 16, fontWeight: '700' },
-    emptyText: { color: '#94a3b8', fontSize: 13 },
+    emptyTitle: { color: LightPalette.text, fontSize: 15, fontWeight: '700' },
+    emptyText: { color: LightPalette.textMuted, fontSize: 13 },
     modalOverlay: {
         flex: 1,
-        backgroundColor: 'rgba(2, 6, 23, 0.78)',
+        backgroundColor: 'rgba(15, 23, 42, 0.45)',
         justifyContent: 'flex-end',
     },
     modalCard: {
-        backgroundColor: '#1e293b',
-        borderTopLeftRadius: 20,
-        borderTopRightRadius: 20,
-        padding: 22,
+        backgroundColor: LightPalette.surface,
+        borderTopLeftRadius: 24,
+        borderTopRightRadius: 24,
+        paddingHorizontal: 22,
+        paddingTop: 12,
+        paddingBottom: 28,
         gap: 10,
-        borderTopWidth: 1,
-        borderColor: '#334155',
     },
-    modalTitle: { color: '#f8fafc', fontSize: 20, fontWeight: '700' },
-    modalSubtitle: { color: '#94a3b8', fontSize: 14, marginTop: -4 },
-    label: { color: '#cbd5e1', fontSize: 13, fontWeight: '600', marginTop: 4 },
+    sheetHandle: {
+        width: 38,
+        height: 4,
+        borderRadius: 999,
+        backgroundColor: LightPalette.borderStrong,
+        alignSelf: 'center',
+        marginBottom: 6,
+    },
+    modalTitle: { color: LightPalette.text, fontSize: 19, fontWeight: '700' },
+    modalSubtitle: { color: LightPalette.textMuted, fontSize: 13, marginTop: -4 },
+    label: { color: LightPalette.textSecondary, fontSize: 12, fontWeight: '600', marginTop: 4 },
     input: {
-        backgroundColor: '#0f172a',
-        color: '#f8fafc',
-        borderRadius: 10,
+        backgroundColor: LightPalette.bg,
+        color: LightPalette.text,
+        borderRadius: 11,
         paddingHorizontal: 14,
         paddingVertical: 11,
         borderWidth: 1,
-        borderColor: '#334155',
+        borderColor: LightPalette.border,
         fontSize: 14,
     },
     textArea: { minHeight: 74, textAlignVertical: 'top' },
-    gpsButton: {
-        backgroundColor: '#38bdf8',
-        borderRadius: 10,
-        paddingVertical: 12,
-        alignItems: 'center',
-        marginTop: 4,
+    coordsText: {
+        color: LightPalette.primaryText,
+        fontSize: 12,
+        fontWeight: '600',
+        fontVariant: ['tabular-nums'],
     },
-    gpsButtonText: { color: '#0f172a', fontSize: 14, fontWeight: '700' },
-    coordsText: { color: '#4ade80', fontSize: 12, fontWeight: '600' },
 });
