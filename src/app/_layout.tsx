@@ -2,15 +2,19 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
+import { AppLockGate } from '../components/AppLockGate';
 import { LightPalette } from '../constants/enterpriseTheme';
 import { useAutoSync } from '../hooks/useAutoSync';
+import { usePushNotifications } from '../hooks/usePushNotifications';
 import {
     fetchSessionMe,
     hasStoredSession,
     isAuthFailure,
     signOutAndClear,
 } from '../lib/auth';
+import { fetchBusinessSettings } from '../lib/partnerApi';
 import { usePartnerStore } from '../store/usePartnerStore';
+import { useSettingsStore } from '../store/useSettingsStore';
 
 export default function RootLayout() {
     const profile = usePartnerStore((state) => state.profile);
@@ -19,6 +23,7 @@ export default function RootLayout() {
     const setProfile = usePartnerStore((state) => state.setProfile);
     const setAssignedRoutes = usePartnerStore((state) => state.setAssignedRoutes);
     const clearSession = usePartnerStore((state) => state.clearSession);
+    const setBusinessSettings = useSettingsStore((state) => state.setBusinessSettings);
 
     const [isAuthReady, setIsAuthReady] = useState(false);
 
@@ -52,6 +57,13 @@ export default function RootLayout() {
                     if (!active) return;
                     setProfile(result.profile);
                     setAssignedRoutes(result.routes);
+                    fetchBusinessSettings()
+                        .then((settings) => {
+                            if (active) setBusinessSettings(settings);
+                        })
+                        .catch(() => {
+                            // Keep cached settings offline
+                        });
                 } catch (err) {
                     if (!active) return;
                     if (isAuthFailure(err)) {
@@ -71,12 +83,13 @@ export default function RootLayout() {
         return () => {
             active = false;
         };
-    }, [hasHydrated, clearSession, setAssignedRoutes, setProfile]);
+    }, [hasHydrated, clearSession, setAssignedRoutes, setProfile, setBusinessSettings]);
 
     const isAuthenticated = Boolean(profile);
     const role = profile?.role ?? null;
 
     useAutoSync(hasHydrated && isAuthReady && isAuthenticated);
+    usePushNotifications(hasHydrated && isAuthReady && isAuthenticated);
 
     if (!hasHydrated || !isAuthReady) {
         return (
@@ -92,7 +105,7 @@ export default function RootLayout() {
     }
 
     return (
-        <>
+        <AppLockGate enabled={isAuthenticated}>
             <StatusBar style={role === 'admin' ? 'light' : 'dark'} />
             <Stack screenOptions={{ headerShown: false }}>
                 <Stack.Screen name="index" />
@@ -110,11 +123,13 @@ export default function RootLayout() {
                     <Stack.Screen name="(admin)/inventory" />
                     <Stack.Screen name="(admin)/reports" />
                     <Stack.Screen name="(admin)/manage" />
+                    <Stack.Screen name="(admin)/settings" />
                 </Stack.Protected>
 
                 <Stack.Protected guard={isAuthenticated && role === 'order_boy'} redirectTo="index">
                     <Stack.Screen name="(order)/routes" />
                     <Stack.Screen name="(order)/stores" />
+                    <Stack.Screen name="(order)/store-ledger" />
                     <Stack.Screen name="(order)/billing" />
                     <Stack.Screen name="(order)/bills" />
                 </Stack.Protected>
@@ -128,7 +143,7 @@ export default function RootLayout() {
                     <Stack.Screen name="(delivery)/settlement" />
                 </Stack.Protected>
             </Stack>
-        </>
+        </AppLockGate>
     );
 }
 

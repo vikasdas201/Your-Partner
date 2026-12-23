@@ -1,9 +1,12 @@
+import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
+    Image,
     Linking,
     Modal,
     Platform,
@@ -16,18 +19,26 @@ import {
 } from 'react-native';
 import MapView, { Marker } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { SignaturePad } from '../../components/SignaturePad';
+import { UpiQrCode } from '../../components/UpiQrCode';
 import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
 import { ApiError } from '../../lib/api';
 import { exportAndShareBillPdf } from '../../lib/billPdf';
 import {
+    buildUpiUri,
+    cancelBill,
     fetchBillDetail,
     formatCurrency,
     generateClientSyncId,
+    haversineMeters,
+    openWhatsAppMessage,
     recordBillReturn,
     recordPayment,
+    submitBillPod,
     updateBillStatus,
 } from '../../lib/partnerApi';
 import { usePartnerStore } from '../../store/usePartnerStore';
+import { useSettingsStore } from '../../store/useSettingsStore';
 import type { BillDetail, BillItemDetail, PaymentMode } from '../../types/partner';
 
 const PAYMENT_MODES: PaymentMode[] = ['cash', 'upi', 'cheque', 'credit'];
@@ -37,6 +48,19 @@ export default function DeliveryStopScreen() {
     const { billId } = useLocalSearchParams<{ billId: string }>();
     const profile = usePartnerStore((state) => state.profile);
     const enqueueAction = usePartnerStore((state) => state.enqueueAction);
+    const business = useSettingsStore((state) => state.businessSettings);
+
+    const [qrOpen, setQrOpen] = useState(false);
+    const [podOpen, setPodOpen] = useState(false);
+    const [podReceiver, setPodReceiver] = useState('');
+    const [podPhotoUri, setPodPhotoUri] = useState<string | null>(null);
+    const [podSignature, setPodSignature] = useState('');
+    const [podCoords, setPodCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+    const [savingPod, setSavingPod] = useState(false);
+
+    const [cancelOpen, setCancelOpen] = useState(false);
+    const [cancelReason, setCancelReason] = useState('');
+    const [cancelling, setCancelling] = useState(false);
 
     const [bill, setBill] = useState<BillDetail | null>(null);
     const [loading, setLoading] = useState(true);
@@ -108,11 +132,15 @@ export default function DeliveryStopScreen() {
                 storeGstin: bill.store_gstin,
                 storeAddress: bill.store_address,
                 salespersonName: profile?.full_name ?? 'Delivery Staff',
+                status: bill.status,
                 subtotal: Number(bill.subtotal),
                 discountTotal: Number(bill.discount_total),
                 cgstTotal: Number(bill.cgst_total),
                 sgstTotal: Number(bill.sgst_total),
                 grandTotal: Number(bill.grand_total),
+                paidAmount: Number(bill.paid_amount),
+                podReceiverName: bill.pod_receiver_name,
+                cancelReason: bill.cancel_reason,
                 lines: bill.items.map((it) => ({
                     name: it.name,
                     sku: it.sku,
@@ -238,9 +266,119 @@ export default function DeliveryStopScreen() {
                 `Added ${qty} × ${returnItem.name} back to warehouse inventory.`
             );
         } catch (err) {
-            Alert.alert('Return Failed', err instanceof Error ? err.message : 'Try again.');
+            if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+                Alert.alert('Return Failed', err.message);
+                return;
+            }
+            enqueueAction({
+                id: generateClientSyncId('ret'),
+                type: 'RECORD_RETURN',
+                createdAt: new Date().toISOString(),
+                payload: {
+                    bill_id: bill.id,
+                    inventory_id: returnItem.inventory_id,
+                    qty,
+                },
+            });
+            setReturnItem(null);
+            setReturnQty('1');
+            Alert.alert('Saved Offline', 'Stock return queued and will auto-sync when online.');
         } finally {
             setSavingReturn(false);
+        }
+    };
+
+    const handleCapturePodPhoto = async () => {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+            Alert.alert('Camera Permission', 'Allow camera access to capture proof of delivery photo.');
+            return;
+        }
+        const res = await ImagePicker.launchCameraAsync({ quality: 0.4, allowsEditing: false });
+        if (!res.canceled && res.assets[0]?.uri) {
+            setPodPhotoUri(res.assets[0].uri);
+        }
+    };
+
+    const handleCapturePodGps = async () => {
+        const perm = await Location.requestForegroundPermissionsAsync();
+        if (!perm.granted) {
+            Alert.alert('Location Permission', 'Allow location to verify delivery proximity.');
+            return;
+        }
+        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+        setPodCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+    };
+
+    const handleSavePod = async () => {
+        if (!bill) return;
+        if (!podReceiver.trim()) {
+            Alert.alert('Receiver Required', 'Enter the name of the person receiving goods.');
+            return;
+        }
+        setSavingPod(true);
+        const payload = {
+            receiver_name: podReceiver.trim(),
+            photo_uri: podPhotoUri ?? undefined,
+            signature_svg: podSignature || undefined,
+            latitude: podCoords?.latitude,
+            longitude: podCoords?.longitude,
+        };
+        try {
+            const updated = await submitBillPod(bill.id, payload);
+            applyBill(updated);
+            setPodOpen(false);
+            Alert.alert(
+                'POD Saved',
+                updated.pod_verified
+                    ? 'Delivery verified with Proof of Delivery!'
+                    : 'Proof of Delivery saved.'
+            );
+        } catch (err) {
+            if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+                Alert.alert('POD Error', err.message);
+                return;
+            }
+            enqueueAction({
+                id: generateClientSyncId('pod'),
+                type: 'SUBMIT_POD',
+                createdAt: new Date().toISOString(),
+                payload: { bill_id: bill.id, ...payload },
+            });
+            setPodOpen(false);
+            Alert.alert('Saved Offline', 'Proof of Delivery queued for sync.');
+        } finally {
+            setSavingPod(false);
+        }
+    };
+
+    const handleCancelBill = async () => {
+        if (!bill) return;
+        if (!cancelReason.trim()) {
+            Alert.alert('Reason Required', 'Please provide a cancellation reason.');
+            return;
+        }
+        setCancelling(true);
+        try {
+            const updated = await cancelBill(bill.id, cancelReason.trim());
+            applyBill(updated);
+            setCancelOpen(false);
+            Alert.alert('Cancelled', 'Bill voided; stock & credit balance restored.');
+        } catch (err) {
+            if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+                Alert.alert('Cancel Failed', err.message);
+                return;
+            }
+            enqueueAction({
+                id: generateClientSyncId('cancel'),
+                type: 'CANCEL_BILL',
+                createdAt: new Date().toISOString(),
+                payload: { bill_id: bill.id, reason: cancelReason.trim() },
+            });
+            setCancelOpen(false);
+            Alert.alert('Saved Offline', 'Bill cancellation queued for sync.');
+        } finally {
+            setCancelling(false);
         }
     };
 
@@ -390,18 +528,62 @@ export default function DeliveryStopScreen() {
                         <Pressable
                             style={[styles.secondaryBtn, updatingStatus && styles.disabled]}
                             onPress={() => handleStatusUpdate('dispatched')}
-                            disabled={updatingStatus || bill.status === 'dispatched'}
+                            disabled={updatingStatus || bill.status === 'dispatched' || bill.status === 'cancelled'}
                         >
                             <Text style={styles.secondaryBtnText}>Out for Delivery</Text>
                         </Pressable>
                         <Pressable
                             style={[styles.darkBtn, updatingStatus && styles.disabled]}
-                            onPress={() => handleStatusUpdate('delivered')}
-                            disabled={updatingStatus || bill.status === 'delivered'}
+                            onPress={() => setPodOpen(true)}
+                            disabled={updatingStatus || bill.status === 'cancelled'}
                         >
-                            <Text style={styles.darkBtnText}>Mark Delivered</Text>
+                            <Text style={styles.darkBtnText}>
+                                {bill.pod_verified ? 'POD Verified ✓' : 'Proof of Delivery'}
+                            </Text>
                         </Pressable>
                     </View>
+                    <View style={[styles.statusRow, { marginTop: 4 }]}>
+                        <Pressable
+                            style={[styles.secondaryBtn, { backgroundColor: '#dcfce7', borderColor: '#86efac' }]}
+                            onPress={() => {
+                                const msg =
+                                    `Hello ${bill.store_name},\n` +
+                                    `Bill ${bill.bill_number} from ${business?.company_name ?? 'Your Partner'}\n` +
+                                    `Total: ${formatCurrency(total)} | Paid: ${formatCurrency(paid)} | Balance Due: ${formatCurrency(remaining)}` +
+                                    `${business?.upi_id && remaining > 0 ? `\nUPI ID: ${business.upi_id}` : ''}\nThank you!`;
+                                openWhatsAppMessage(bill.store_phone, msg);
+                            }}
+                        >
+                            <Text style={[styles.secondaryBtnText, { color: '#166534' }]}>WhatsApp</Text>
+                        </Pressable>
+                        {!isSettled && bill.status !== 'cancelled' ? (
+                            <Pressable
+                                style={[styles.secondaryBtn, { backgroundColor: '#eff6ff', borderColor: '#93c5fd' }]}
+                                onPress={() => setQrOpen(true)}
+                            >
+                                <Text style={[styles.secondaryBtnText, { color: '#1d4ed8' }]}>UPI QR</Text>
+                            </Pressable>
+                        ) : null}
+                        {bill.status !== 'cancelled' ? (
+                            <Pressable
+                                style={[styles.secondaryBtn, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]}
+                                onPress={() => {
+                                    setCancelReason('');
+                                    setCancelOpen(true);
+                                }}
+                            >
+                                <Text style={[styles.secondaryBtnText, { color: '#b91c1c' }]}>Cancel</Text>
+                            </Pressable>
+                        ) : null}
+                    </View>
+                    {bill.pod_receiver_name ? (
+                        <Text style={styles.lineMeta}>
+                            Received by: {bill.pod_receiver_name}
+                            {bill.pod_distance_m !== null && bill.pod_distance_m !== undefined
+                                ? ` · ${bill.pod_distance_m}m from store pin`
+                                : ''}
+                        </Text>
+                    ) : null}
                 </View>
 
                 {/* Collect Payment */}
@@ -572,6 +754,135 @@ export default function DeliveryStopScreen() {
                                 ) : (
                                     <Text style={styles.darkBtnText}>Confirm Return</Text>
                                 )}
+                            </Pressable>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* Dynamic UPI QR Modal */}
+            <Modal visible={qrOpen} transparent animationType="fade" onRequestClose={() => setQrOpen(false)}>
+                <View style={styles.modalOverlay}>
+                    <View style={[styles.modalCard, { alignItems: 'center', gap: 12 }]}>
+                        <Text style={styles.modalTitle}>Scan &amp; Pay via UPI</Text>
+                        {business?.upi_id ? (
+                            <>
+                                <UpiQrCode
+                                    value={buildUpiUri({
+                                        upiId: business.upi_id,
+                                        payeeName: business.upi_payee_name || business.company_name,
+                                        amount: Math.max(Number(amountText) || remaining, 0.01),
+                                        note: bill.bill_number,
+                                    })}
+                                    size={210}
+                                />
+                                <Text style={{ fontSize: 22, fontWeight: '800', color: LightPalette.ink }}>
+                                    {formatCurrency(Number(amountText) || remaining)}
+                                </Text>
+                                <Text style={styles.lineMeta}>
+                                    {business.upi_id} · Bill {bill.bill_number}
+                                </Text>
+                            </>
+                        ) : (
+                            <Text style={[styles.lineMeta, { textAlign: 'center' }]}>
+                                Ask your Admin to configure UPI ID in Business Settings first.
+                            </Text>
+                        )}
+                        <Pressable style={[styles.darkBtn, { width: '100%' }]} onPress={() => setQrOpen(false)}>
+                            <Text style={styles.darkBtnText}>Close</Text>
+                        </Pressable>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* Proof of Delivery (POD) Modal */}
+            <Modal visible={podOpen} transparent animationType="slide" onRequestClose={() => setPodOpen(false)}>
+                <View style={styles.modalOverlay}>
+                    <ScrollView contentContainerStyle={styles.modalCard}>
+                        <Text style={styles.modalTitle}>Proof of Delivery (POD)</Text>
+                        <TextInput
+                            style={styles.input}
+                            value={podReceiver}
+                            onChangeText={setPodReceiver}
+                            placeholder="Receiver Name *"
+                            placeholderTextColor={LightPalette.textFaint}
+                        />
+                        <SignaturePad value={podSignature} onChange={setPodSignature} height={140} />
+                        <View style={styles.statusRow}>
+                            <Pressable style={styles.secondaryBtn} onPress={handleCapturePodPhoto}>
+                                <Text style={styles.secondaryBtnText}>
+                                    {podPhotoUri ? 'Retake Photo ✓' : 'Take Photo'}
+                                </Text>
+                            </Pressable>
+                            <Pressable style={styles.secondaryBtn} onPress={handleCapturePodGps}>
+                                <Text style={styles.secondaryBtnText}>
+                                    {podCoords ? 'GPS Locked ✓' : 'Verify GPS'}
+                                </Text>
+                            </Pressable>
+                        </View>
+                        {podPhotoUri ? (
+                            <Image
+                                source={{ uri: podPhotoUri }}
+                                style={{ width: '100%', height: 120, borderRadius: 10 }}
+                            />
+                        ) : null}
+                        {podCoords && hasCoords ? (
+                            <Text style={styles.lineMeta}>
+                                Distance from store pin:{' '}
+                                {haversineMeters(
+                                    bill.store_latitude!,
+                                    bill.store_longitude!,
+                                    podCoords.latitude,
+                                    podCoords.longitude
+                                )}
+                                m
+                            </Text>
+                        ) : null}
+                        <View style={styles.statusRow}>
+                            <Pressable style={styles.secondaryBtn} onPress={() => setPodOpen(false)}>
+                                <Text style={styles.secondaryBtnText}>Cancel</Text>
+                            </Pressable>
+                            <Pressable
+                                style={[styles.darkBtn, savingPod && styles.disabled]}
+                                onPress={handleSavePod}
+                                disabled={savingPod}
+                            >
+                                <Text style={styles.darkBtnText}>
+                                    {savingPod ? 'Saving...' : 'Save POD & Deliver'}
+                                </Text>
+                            </Pressable>
+                        </View>
+                    </ScrollView>
+                </View>
+            </Modal>
+
+            {/* Cancel Bill Modal */}
+            <Modal visible={cancelOpen} transparent animationType="fade" onRequestClose={() => setCancelOpen(false)}>
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalCard}>
+                        <Text style={styles.modalTitle}>Cancel {bill.bill_number}?</Text>
+                        <Text style={styles.lineMeta}>
+                            Stock will be restored and unpaid credit reversed automatically.
+                        </Text>
+                        <TextInput
+                            style={styles.input}
+                            value={cancelReason}
+                            onChangeText={setCancelReason}
+                            placeholder="Reason for cancellation *"
+                            placeholderTextColor={LightPalette.textFaint}
+                        />
+                        <View style={styles.statusRow}>
+                            <Pressable style={styles.secondaryBtn} onPress={() => setCancelOpen(false)}>
+                                <Text style={styles.secondaryBtnText}>Back</Text>
+                            </Pressable>
+                            <Pressable
+                                style={[styles.darkBtn, { backgroundColor: '#dc2626' }, cancelling && styles.disabled]}
+                                onPress={handleCancelBill}
+                                disabled={cancelling}
+                            >
+                                <Text style={styles.darkBtnText}>
+                                    {cancelling ? 'Cancelling...' : 'Confirm Cancel'}
+                                </Text>
                             </Pressable>
                         </View>
                     </View>

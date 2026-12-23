@@ -13,6 +13,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BarcodeScannerModal } from '../../components/BarcodeScannerModal';
 import {
     cardElevation,
     LightPalette,
@@ -23,6 +24,7 @@ import { type BillPdfPayload, exportAndShareBillPdf } from '../../lib/billPdf';
 import {
     createBill,
     fetchInventory,
+    fetchLastOrder,
     formatCurrency,
     generateBillNumber,
     generateClientSyncId,
@@ -57,6 +59,9 @@ export default function OrderBoyBillingScreen() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [search, setSearch] = useState('');
+    const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+    const [scannerOpen, setScannerOpen] = useState(false);
+    const [repeating, setRepeating] = useState(false);
     const [cart, setCart] = useState<Record<string, CartEntry>>({});
     const [submitting, setSubmitting] = useState(false);
 
@@ -93,16 +98,84 @@ export default function OrderBoyBillingScreen() {
         };
     }, []);
 
+    const categories = useMemo(() => {
+        const set = new Set<string>();
+        items.forEach((it) => {
+            if (it.category) set.add(it.category);
+            else if (it.brand) set.add(it.brand);
+        });
+        return ['ALL', ...Array.from(set).sort()];
+    }, [items]);
+
     const filteredItems = useMemo(() => {
         const q = search.trim().toLowerCase();
-        if (!q) return items;
-        return items.filter(
-            (i) =>
+        return items.filter((i) => {
+            const catMatch =
+                selectedCategory === 'ALL' ||
+                i.category === selectedCategory ||
+                i.brand === selectedCategory;
+            if (!catMatch) return false;
+            if (!q) return true;
+            return (
                 i.name.toLowerCase().includes(q) ||
                 i.sku.toLowerCase().includes(q) ||
-                (i.hsn_code ?? '').toLowerCase().includes(q)
+                (i.hsn_code ?? '').toLowerCase().includes(q) ||
+                (i.barcode ?? '').toLowerCase().includes(q) ||
+                (i.brand ?? '').toLowerCase().includes(q)
+            );
+        });
+    }, [items, search, selectedCategory]);
+
+    const handleRepeatLastOrder = async () => {
+        if (!params.storeId) return;
+        setRepeating(true);
+        try {
+            const last = await fetchLastOrder(params.storeId);
+            if (!last.items || last.items.length === 0) {
+                Alert.alert('No Previous Order', 'No past order found for this store yet.');
+                return;
+            }
+            const nextCart: Record<string, CartEntry> = {};
+            let added = 0;
+            for (const line of last.items) {
+                const inv = items.find((i) => i.id === line.inventory_id);
+                if (!inv || inv.stock_qty <= 0) continue;
+                nextCart[inv.id] = {
+                    qty: Math.min(line.qty, inv.stock_qty),
+                    discount: 0,
+                };
+                added++;
+            }
+            setCart(nextCart);
+            Alert.alert(
+                'Order Loaded',
+                `Loaded ${added} item(s) from ${last.bill_number ?? 'last order'} (capped at live stock).`
+            );
+        } catch (err) {
+            Alert.alert('Repeat Failed', err instanceof Error ? err.message : 'Unable to load last order.');
+        } finally {
+            setRepeating(false);
+        }
+    };
+
+    const handleBarcodeScanned = (code: string) => {
+        const match = items.find(
+            (i) =>
+                (i.barcode && i.barcode.toLowerCase() === code.toLowerCase()) ||
+                i.sku.toLowerCase() === code.toLowerCase()
         );
-    }, [items, search]);
+        if (!match) {
+            Alert.alert('Item Not Found', `No product matched barcode/SKU "${code}".`);
+            return;
+        }
+        if (match.stock_qty <= 0) {
+            Alert.alert('Out of Stock', `${match.name} is currently out of stock.`);
+            return;
+        }
+        const currentQty = cart[match.id]?.qty ?? 0;
+        setQty(match, currentQty + 1);
+        Alert.alert('Added', `${match.name} × ${Math.min(currentQty + 1, match.stock_qty)}`);
+    };
 
     const setQty = (item: InventoryItem, nextQty: number) => {
         const clamped = Math.max(0, Math.min(nextQty, item.stock_qty));
@@ -299,15 +372,78 @@ export default function OrderBoyBillingScreen() {
                 </Text>
             </View>
 
-            <View style={styles.searchWrap}>
+            <View style={[styles.searchWrap, { flexDirection: 'row', gap: 8, alignItems: 'center' }]}>
                 <TextInput
-                    style={styles.searchInput}
-                    placeholder="Search items by name, SKU, or HSN"
+                    style={[styles.searchInput, { flex: 1 }]}
+                    placeholder="Search name, SKU, HSN, brand, barcode"
                     placeholderTextColor={LightPalette.textFaint}
                     value={search}
                     onChangeText={setSearch}
                 />
+                <Pressable
+                    onPress={() => setScannerOpen(true)}
+                    style={{
+                        backgroundColor: LightPalette.ink,
+                        paddingHorizontal: 12,
+                        paddingVertical: 11,
+                        borderRadius: 12,
+                    }}
+                >
+                    <Text style={{ color: '#10b981', fontWeight: '800', fontSize: 12 }}>SCAN</Text>
+                </Pressable>
             </View>
+
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, paddingBottom: 8 }}>
+                <Pressable
+                    onPress={handleRepeatLastOrder}
+                    disabled={repeating}
+                    style={{
+                        backgroundColor: '#ecfdf5',
+                        borderWidth: 1,
+                        borderColor: '#6ee7b7',
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: 999,
+                    }}
+                >
+                    <Text style={{ color: '#047857', fontSize: 11, fontWeight: '700' }}>
+                        {repeating ? 'Loading...' : '↺ Repeat Last Order'}
+                    </Text>
+                </Pressable>
+                {categories.length > 1
+                    ? categories.slice(0, 6).map((cat) => {
+                          const active = selectedCategory === cat;
+                          return (
+                              <Pressable
+                                  key={cat}
+                                  onPress={() => setSelectedCategory(cat)}
+                                  style={{
+                                      backgroundColor: active ? LightPalette.ink : '#f1f5f9',
+                                      paddingHorizontal: 10,
+                                      paddingVertical: 5,
+                                      borderRadius: 999,
+                                  }}
+                              >
+                                  <Text
+                                      style={{
+                                          color: active ? '#ffffff' : LightPalette.textMuted,
+                                          fontSize: 11,
+                                          fontWeight: '700',
+                                      }}
+                                  >
+                                      {cat}
+                                  </Text>
+                              </Pressable>
+                          );
+                      })
+                    : null}
+            </View>
+
+            <BarcodeScannerModal
+                visible={scannerOpen}
+                onScanned={handleBarcodeScanned}
+                onClose={() => setScannerOpen(false)}
+            />
 
             {error && (
                 <View style={styles.errorBox}>

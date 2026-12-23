@@ -4,6 +4,7 @@ import com.yourpartner.backend.dto.AuthDtos.AuthResponse;
 import com.yourpartner.backend.dto.AuthDtos.ChangePasswordRequest;
 import com.yourpartner.backend.dto.AuthDtos.LoginRequest;
 import com.yourpartner.backend.dto.AuthDtos.MeResponse;
+import com.yourpartner.backend.dto.AuthDtos.PushTokenRequest;
 import com.yourpartner.backend.dto.AuthDtos.RefreshRequest;
 import com.yourpartner.backend.dto.AuthDtos.UpdateProfileRequest;
 import com.yourpartner.backend.security.AuthPrincipal;
@@ -57,5 +58,14 @@ public class AuthController {
         authService.changePassword(
                 principal.userId(), request.currentPassword(), request.newPassword());
         return Map.of("status", "ok", "message", "Password updated successfully");
+    }
+
+    @PostMapping("/push-token")
+    public Map<String, Object> registerPushToken(
+            @Valid @RequestBody PushTokenRequest request,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        authService.registerPushToken(
+                principal.userId(), request.expoPushToken(), request.platform());
+        return Map.of("status", "ok");
     }
 }

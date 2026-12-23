@@ -4,15 +4,25 @@ import com.yourpartner.backend.dto.AuthDtos.RouteDto;
 import com.yourpartner.backend.dto.PartnerDtos.BillDetailDto;
 import com.yourpartner.backend.dto.PartnerDtos.BillResultDto;
 import com.yourpartner.backend.dto.PartnerDtos.BillSummaryDto;
+import com.yourpartner.backend.dto.PartnerDtos.BusinessSettingsDto;
+import com.yourpartner.backend.dto.PartnerDtos.CancelBillRequest;
+import com.yourpartner.backend.dto.PartnerDtos.CollectStoreDuesRequest;
+import com.yourpartner.backend.dto.PartnerDtos.CollectStoreDuesResultDto;
 import com.yourpartner.backend.dto.PartnerDtos.CreateBillRequest;
+import com.yourpartner.backend.dto.PartnerDtos.CreateExpenseRequest;
 import com.yourpartner.backend.dto.PartnerDtos.CreateStoreRequest;
+import com.yourpartner.backend.dto.PartnerDtos.FieldExpenseDto;
 import com.yourpartner.backend.dto.PartnerDtos.InventoryDto;
+import com.yourpartner.backend.dto.PartnerDtos.LastOrderDto;
 import com.yourpartner.backend.dto.PartnerDtos.RecordPaymentRequest;
 import com.yourpartner.backend.dto.PartnerDtos.ReturnItemRequest;
 import com.yourpartner.backend.dto.PartnerDtos.SettlementSummaryDto;
 import com.yourpartner.backend.dto.PartnerDtos.StoreDto;
+import com.yourpartner.backend.dto.PartnerDtos.StoreLedgerDto;
+import com.yourpartner.backend.dto.PartnerDtos.SubmitPodRequest;
 import com.yourpartner.backend.dto.PartnerDtos.UpdateBillStatusRequest;
 import com.yourpartner.backend.dto.PartnerDtos.UpdateStoreAddressRequest;
+import com.yourpartner.backend.dto.PartnerDtos.UpdateStoreRequest;
 import com.yourpartner.backend.security.AuthPrincipal;
 import com.yourpartner.backend.service.PartnerService;
 import jakarta.validation.Valid;
@@ -40,6 +50,11 @@ public class PartnerController {
         this.partnerService = partnerService;
     }
 
+    @GetMapping("/settings/business")
+    public BusinessSettingsDto getBusinessSettings() {
+        return partnerService.getBusinessSettings();
+    }
+
     @GetMapping("/routes")
     public List<RouteDto> getRoutes(@AuthenticationPrincipal AuthPrincipal principal) {
         return partnerService.getRoutes(principal);
@@ -56,12 +71,37 @@ public class PartnerController {
         return partnerService.createStore(request);
     }
 
+    @PatchMapping("/stores/{storeId}")
+    public StoreDto updateStore(
+            @PathVariable UUID storeId,
+            @Valid @RequestBody UpdateStoreRequest request) {
+        return partnerService.updateStore(storeId, request);
+    }
+
     @PutMapping("/stores/{storeId}/address")
     public StoreDto updateStoreAddress(
             @PathVariable UUID storeId,
             @Valid @RequestBody UpdateStoreAddressRequest request,
             @AuthenticationPrincipal AuthPrincipal principal) {
         return partnerService.updateStoreAddress(storeId, request, principal.userId());
+    }
+
+    @GetMapping("/stores/{storeId}/ledger")
+    public StoreLedgerDto getStoreLedger(@PathVariable UUID storeId) {
+        return partnerService.getStoreLedger(storeId);
+    }
+
+    @PostMapping("/stores/{storeId}/collect")
+    public CollectStoreDuesResultDto collectStoreDues(
+            @PathVariable UUID storeId,
+            @Valid @RequestBody CollectStoreDuesRequest request,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return partnerService.collectStoreDues(storeId, request, principal.userId());
+    }
+
+    @GetMapping("/stores/{storeId}/last-order")
+    public LastOrderDto getLastOrder(@PathVariable UUID storeId) {
+        return partnerService.getLastOrderForStore(storeId);
     }
 
     @GetMapping("/inventory")
@@ -95,6 +135,22 @@ public class PartnerController {
         return partnerService.updateBillStatus(billId, request, principal.userId());
     }
 
+    @PostMapping("/bills/{billId}/cancel")
+    public BillDetailDto cancelBill(
+            @PathVariable UUID billId,
+            @Valid @RequestBody CancelBillRequest request,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return partnerService.cancelBill(billId, request, principal.userId());
+    }
+
+    @PostMapping("/bills/{billId}/pod")
+    public BillDetailDto submitPod(
+            @PathVariable UUID billId,
+            @Valid @RequestBody SubmitPodRequest request,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return partnerService.submitPod(billId, request, principal.userId());
+    }
+
     @PostMapping("/bills/{billId}/payments")
     @ResponseStatus(HttpStatus.CREATED)
     public BillDetailDto recordPayment(
@@ -110,6 +166,19 @@ public class PartnerController {
             @Valid @RequestBody ReturnItemRequest request,
             @AuthenticationPrincipal AuthPrincipal principal) {
         return partnerService.recordReturn(billId, request, principal.userId());
+    }
+
+    @GetMapping("/delivery/expenses")
+    public List<FieldExpenseDto> listTodayExpenses(@AuthenticationPrincipal AuthPrincipal principal) {
+        return partnerService.listTodayExpenses(principal.userId());
+    }
+
+    @PostMapping("/delivery/expenses")
+    @ResponseStatus(HttpStatus.CREATED)
+    public FieldExpenseDto createExpense(
+            @Valid @RequestBody CreateExpenseRequest request,
+            @AuthenticationPrincipal AuthPrincipal principal) {
+        return partnerService.createExpense(principal.userId(), request);
     }
 
     @GetMapping("/delivery/settlement")

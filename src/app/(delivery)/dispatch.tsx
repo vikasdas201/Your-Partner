@@ -12,6 +12,7 @@ import {
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import MapView, { Marker } from 'react-native-maps';
 import { DeliveryFooter } from '../../components/AppFooter';
 import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
 import {
@@ -40,6 +41,7 @@ export default function DeliveryBoyDispatchScreen() {
 
     const [bills, setBills] = useState<BillSummary[]>([]);
     const [filter, setFilter] = useState<DispatchFilter>('open');
+    const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
     const [loading, setLoading] = useState(Boolean(selectedRoute));
     const [error, setError] = useState<string | null>(null);
 
@@ -202,7 +204,7 @@ export default function DeliveryBoyDispatchScreen() {
                 </View>
             </View>
 
-            <View style={styles.segmentWrap}>
+            <View style={[styles.segmentWrap, { alignItems: 'center' }]}>
                 {(['open', 'settled', 'all'] as DispatchFilter[]).map((key) => {
                     const active = filter === key;
                     return (
@@ -212,11 +214,33 @@ export default function DeliveryBoyDispatchScreen() {
                             onPress={() => setFilter(key)}
                         >
                             <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
-                                {key === 'open' ? 'Open Stops' : key === 'settled' ? 'Settled' : 'All'}
+                                {key === 'open' ? 'Open' : key === 'settled' ? 'Settled' : 'All'}
                             </Text>
                         </Pressable>
                     );
                 })}
+                <Pressable
+                    onPress={() => setViewMode((v) => (v === 'list' ? 'map' : 'list'))}
+                    style={[
+                        styles.segmentBtn,
+                        {
+                            flex: 0.75,
+                            backgroundColor: viewMode === 'map' ? LightPalette.ink : '#ecfdf5',
+                            borderWidth: 1,
+                            borderColor: viewMode === 'map' ? LightPalette.ink : '#6ee7b7',
+                        },
+                    ]}
+                >
+                    <Text
+                        style={{
+                            fontSize: 12,
+                            fontWeight: '800',
+                            color: viewMode === 'map' ? '#10b981' : '#047857',
+                        }}
+                    >
+                        {viewMode === 'map' ? 'List' : 'Map'}
+                    </Text>
+                </Pressable>
             </View>
 
             {error && (
@@ -225,6 +249,69 @@ export default function DeliveryBoyDispatchScreen() {
                 </View>
             )}
 
+            {viewMode === 'map' ? (
+                (() => {
+                    const mapped = filteredBills.filter(
+                        (b) => b.store_latitude !== null && b.store_longitude !== null
+                    );
+                    const initial = mapped[0]
+                        ? {
+                              latitude: mapped[0].store_latitude!,
+                              longitude: mapped[0].store_longitude!,
+                              latitudeDelta: 0.06,
+                              longitudeDelta: 0.06,
+                          }
+                        : {
+                              latitude: 12.9716,
+                              longitude: 77.5946,
+                              latitudeDelta: 0.12,
+                              longitudeDelta: 0.12,
+                          };
+                    return (
+                        <View style={{ flex: 1, marginHorizontal: 16, marginBottom: 12, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: LightPalette.border }}>
+                            <MapView style={{ flex: 1 }} initialRegion={initial}>
+                                {mapped.map((stop, idx) => {
+                                    const due = Math.max(
+                                        Number(stop.grand_total) - Number(stop.paid_amount),
+                                        0
+                                    );
+                                    return (
+                                        <Marker
+                                            key={stop.id}
+                                            coordinate={{
+                                                latitude: stop.store_latitude!,
+                                                longitude: stop.store_longitude!,
+                                            }}
+                                            title={`${idx + 1}. ${stop.store_name}`}
+                                            description={`${stop.bill_number} · Due ${formatCurrency(due)}`}
+                                            pinColor={due === 0 ? '#059669' : '#dc2626'}
+                                            onCalloutPress={() =>
+                                                router.push({
+                                                    pathname: '/(delivery)/stop',
+                                                    params: { billId: stop.id },
+                                                })
+                                            }
+                                        />
+                                    );
+                                })}
+                            </MapView>
+                            {mapped.length === 0 ? (
+                                <View style={{ position: 'absolute', bottom: 16, left: 16, right: 16, backgroundColor: '#ffffff', padding: 12, borderRadius: 12 }}>
+                                    <Text style={{ color: LightPalette.textMuted, fontSize: 12, textAlign: 'center', fontWeight: '600' }}>
+                                        No stops in this filter have GPS pins yet.
+                                    </Text>
+                                </View>
+                            ) : (
+                                <View style={{ position: 'absolute', top: 12, left: 12, backgroundColor: 'rgba(15,23,42,0.85)', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999 }}>
+                                    <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '700' }}>
+                                        {mapped.length} pinned stop{mapped.length === 1 ? '' : 's'} · tap callout to open
+                                    </Text>
+                                </View>
+                            )}
+                        </View>
+                    );
+                })()
+            ) : (
             <FlatList
                 data={filteredBills}
                 keyExtractor={(item) => item.id}
@@ -335,6 +422,7 @@ export default function DeliveryBoyDispatchScreen() {
                     );
                 }}
             />
+            )}
 
             <DeliveryFooter active="dispatch" />
         </SafeAreaView>

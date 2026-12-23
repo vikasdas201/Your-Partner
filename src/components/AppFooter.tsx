@@ -4,6 +4,7 @@ import type { ComponentProps } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DarkPalette, LightPalette } from '../constants/enterpriseTheme';
+import { useT } from '../i18n';
 import { usePartnerStore } from '../store/usePartnerStore';
 
 type IoniconName = ComponentProps<typeof Ionicons>['name'];
@@ -111,6 +112,7 @@ export function OrderFooter({
     active: 'routes' | 'stores' | 'bills' | 'profile';
 }) {
     const router = useRouter();
+    const t = useT();
     const selectedRoute = usePartnerStore((state) => state.selectedRoute);
     const assignedRoutes = usePartnerStore((state) => state.assignedRoutes);
     const setSelectedRoute = usePartnerStore((state) => state.setSelectedRoute);
@@ -130,21 +132,21 @@ export function OrderFooter({
     const items: FooterTabItem[] = [
         {
             key: 'routes',
-            label: 'Routes',
+            label: t('routes'),
             icon: 'home-outline',
             activeIcon: 'home',
             onPress: () => router.replace('/(order)/routes'),
         },
         {
             key: 'stores',
-            label: 'Stores',
+            label: t('stores'),
             icon: 'storefront-outline',
             activeIcon: 'storefront',
             onPress: openStores,
         },
         {
             key: 'bills',
-            label: 'Bills',
+            label: t('bills'),
             icon: 'receipt-outline',
             activeIcon: 'receipt',
             badgeCount: queueCount,
@@ -152,7 +154,7 @@ export function OrderFooter({
         },
         {
             key: 'profile',
-            label: 'Profile',
+            label: t('profile'),
             icon: 'person-outline',
             activeIcon: 'person',
             onPress: () => router.push('/profile'),
@@ -170,26 +172,27 @@ export function DeliveryFooter({
     variant?: 'light' | 'dark';
 }) {
     const router = useRouter();
+    const t = useT();
     const queueCount = usePartnerStore((state) => state.queue.length);
 
     const items: FooterTabItem[] = [
         {
             key: 'dispatch',
-            label: 'Dispatch',
+            label: t('dispatch'),
             icon: 'navigate-outline',
             activeIcon: 'navigate',
             onPress: () => router.replace('/(delivery)/dispatch'),
         },
         {
             key: 'settlement',
-            label: 'Settlement',
+            label: t('settlement'),
             icon: 'wallet-outline',
             activeIcon: 'wallet',
             onPress: () => router.replace('/(delivery)/settlement'),
         },
         {
             key: 'profile',
-            label: 'Profile',
+            label: t('profile'),
             icon: 'person-outline',
             activeIcon: 'person',
             badgeCount: queueCount,

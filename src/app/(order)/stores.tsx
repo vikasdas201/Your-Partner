@@ -25,6 +25,7 @@ import {
     fetchStoresByRoute,
     formatCurrency,
     generateClientSyncId,
+    openWhatsAppMessage,
     updateStoreAddress,
 } from '../../lib/partnerApi';
 import { usePartnerStore } from '../../store/usePartnerStore';
@@ -262,10 +263,48 @@ export default function OrderBoyStoresScreen() {
                 ]
             );
         } catch (err) {
-            Alert.alert(
-                'Could Not Add Store',
-                err instanceof Error ? err.message : 'Something went wrong.'
+            if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
+                Alert.alert('Could Not Add Store', err.message);
+                return;
+            }
+            const payload = {
+                route_id: selectedRoute.id,
+                name: cleanName,
+                phone: newPhone.trim() || undefined,
+                gstin: newGstin.trim() || undefined,
+            };
+            const tempId = generateClientSyncId('store');
+            enqueueAction({
+                id: tempId,
+                type: 'CREATE_STORE',
+                createdAt: new Date().toISOString(),
+                payload,
+            });
+            setStores((prev) =>
+                [
+                    ...prev,
+                    {
+                        id: tempId,
+                        route_id: selectedRoute.id,
+                        name: cleanName,
+                        gstin: newGstin.trim() || null,
+                        phone: newPhone.trim() || null,
+                        address: null,
+                        latitude: null,
+                        longitude: null,
+                        credit_balance: 0,
+                        credit_limit: 0,
+                        address_verified: false,
+                        address_captured_by: null,
+                        address_captured_at: null,
+                    },
+                ].sort((a, b) => a.name.localeCompare(b.name))
             );
+            setShowAddModal(false);
+            setNewName('');
+            setNewPhone('');
+            setNewGstin('');
+            Alert.alert('Saved Offline', 'New store queued and will sync when online.');
         } finally {
             setCreatingStore(false);
         }
@@ -410,6 +449,41 @@ export default function OrderBoyStoresScreen() {
                             <Text style={styles.creditValue}>
                                 {formatCurrency(item.credit_balance)}
                             </Text>
+                        </View>
+
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <Pressable
+                                style={[styles.secondaryButton, { flex: 1 }]}
+                                onPress={() =>
+                                    router.push({
+                                        pathname: '/(order)/store-ledger',
+                                        params: { storeId: item.id },
+                                    })
+                                }
+                            >
+                                <Text style={styles.secondaryButtonText}>Ledger &amp; Dues</Text>
+                            </Pressable>
+                            {Number(item.credit_balance) > 0 ? (
+                                <Pressable
+                                    style={[
+                                        styles.secondaryButton,
+                                        {
+                                            backgroundColor: '#dcfce7',
+                                            borderColor: '#86efac',
+                                        },
+                                    ]}
+                                    onPress={() =>
+                                        openWhatsAppMessage(
+                                            item.phone,
+                                            `Hello ${item.name}, gentle reminder: your outstanding balance is ${formatCurrency(item.credit_balance)}. Thank you!`
+                                        )
+                                    }
+                                >
+                                    <Text style={[styles.secondaryButtonText, { color: '#166534' }]}>
+                                        WhatsApp
+                                    </Text>
+                                </Pressable>
+                            ) : null}
                         </View>
 
                         <View style={styles.actionsRow}>

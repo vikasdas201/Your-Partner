@@ -17,6 +17,21 @@ public final class PartnerDtos {
     private PartnerDtos() {
     }
 
+    public record BusinessSettingsDto(
+            @JsonProperty("company_name") String companyName,
+            String tagline,
+            String gstin,
+            String phone,
+            String email,
+            String address,
+            @JsonProperty("state_name") String stateName,
+            @JsonProperty("state_code") String stateCode,
+            @JsonProperty("upi_id") String upiId,
+            @JsonProperty("upi_payee_name") String upiPayeeName,
+            @JsonProperty("bank_details") String bankDetails,
+            @JsonProperty("invoice_footer") String invoiceFooter) {
+    }
+
     public record StoreDto(
             UUID id,
             @JsonProperty("route_id") UUID routeId,
@@ -27,6 +42,7 @@ public final class PartnerDtos {
             Double latitude,
             Double longitude,
             @JsonProperty("credit_balance") BigDecimal creditBalance,
+            @JsonProperty("credit_limit") BigDecimal creditLimit,
             @JsonProperty("address_verified") boolean addressVerified,
             @JsonProperty("address_captured_by") UUID addressCapturedBy,
             @JsonProperty("address_captured_at") OffsetDateTime addressCapturedAt) {
@@ -39,7 +55,16 @@ public final class PartnerDtos {
             String phone,
             String address,
             Double latitude,
-            Double longitude) {
+            Double longitude,
+            @JsonProperty("credit_limit") BigDecimal creditLimit) {
+    }
+
+    public record UpdateStoreRequest(
+            String name,
+            String gstin,
+            String phone,
+            @DecimalMin(value = "0.0", message = "credit_limit cannot be negative")
+            @JsonProperty("credit_limit") BigDecimal creditLimit) {
     }
 
     public record UpdateStoreAddressRequest(
@@ -54,6 +79,9 @@ public final class PartnerDtos {
             String name,
             String unit,
             @JsonProperty("hsn_code") String hsnCode,
+            String category,
+            String brand,
+            String barcode,
             @JsonProperty("gst_rate") BigDecimal gstRate,
             @JsonProperty("selling_price") BigDecimal sellingPrice,
             @JsonProperty("stock_qty") int stockQty,
@@ -92,6 +120,10 @@ public final class PartnerDtos {
             @JsonProperty("route_id") UUID routeId,
             @JsonProperty("store_id") UUID storeId,
             @JsonProperty("store_name") String storeName,
+            @JsonProperty("store_phone") String storePhone,
+            @JsonProperty("store_address") String storeAddress,
+            @JsonProperty("store_latitude") Double storeLatitude,
+            @JsonProperty("store_longitude") Double storeLongitude,
             String status,
             BigDecimal subtotal,
             @JsonProperty("cgst_total") BigDecimal cgstTotal,
@@ -99,6 +131,7 @@ public final class PartnerDtos {
             @JsonProperty("discount_total") BigDecimal discountTotal,
             @JsonProperty("grand_total") BigDecimal grandTotal,
             @JsonProperty("paid_amount") BigDecimal paidAmount,
+            @JsonProperty("pod_verified") boolean podVerified,
             @JsonProperty("billed_at") OffsetDateTime billedAt,
             @JsonProperty("delivered_at") OffsetDateTime deliveredAt) {
     }
@@ -148,6 +181,16 @@ public final class PartnerDtos {
             @JsonProperty("discount_total") BigDecimal discountTotal,
             @JsonProperty("grand_total") BigDecimal grandTotal,
             @JsonProperty("paid_amount") BigDecimal paidAmount,
+            @JsonProperty("cancel_reason") String cancelReason,
+            @JsonProperty("cancelled_at") OffsetDateTime cancelledAt,
+            @JsonProperty("pod_receiver_name") String podReceiverName,
+            @JsonProperty("pod_photo_uri") String podPhotoUri,
+            @JsonProperty("pod_signature_svg") String podSignatureSvg,
+            @JsonProperty("pod_latitude") Double podLatitude,
+            @JsonProperty("pod_longitude") Double podLongitude,
+            @JsonProperty("pod_distance_m") Integer podDistanceM,
+            @JsonProperty("pod_verified") boolean podVerified,
+            @JsonProperty("pod_captured_at") OffsetDateTime podCapturedAt,
             @JsonProperty("billed_at") OffsetDateTime billedAt,
             @JsonProperty("delivered_at") OffsetDateTime deliveredAt,
             List<BillItemDetailDto> items,
@@ -156,6 +199,19 @@ public final class PartnerDtos {
 
     public record UpdateBillStatusRequest(
             @NotBlank(message = "status is required") String status) {
+    }
+
+    public record CancelBillRequest(
+            @NotBlank(message = "Cancellation reason is required") String reason) {
+    }
+
+    public record SubmitPodRequest(
+            @NotBlank(message = "Receiver name is required")
+            @JsonProperty("receiver_name") String receiverName,
+            @JsonProperty("photo_uri") String photoUri,
+            @JsonProperty("signature_svg") String signatureSvg,
+            Double latitude,
+            Double longitude) {
     }
 
     public record RecordPaymentRequest(
@@ -169,6 +225,61 @@ public final class PartnerDtos {
             @NotNull(message = "inventory_id is required")
             @JsonProperty("inventory_id") UUID inventoryId,
             @Min(value = 1, message = "qty must be at least 1") int qty) {
+    }
+
+    public record StoreAgingDto(
+            @JsonProperty("days_0_7") BigDecimal days0To7,
+            @JsonProperty("days_8_30") BigDecimal days8To30,
+            @JsonProperty("days_over_30") BigDecimal daysOver30,
+            @JsonProperty("total_due") BigDecimal totalDue) {
+    }
+
+    public record StoreLedgerDto(
+            StoreDto store,
+            StoreAgingDto aging,
+            List<BillSummaryDto> bills,
+            List<PaymentDto> payments) {
+    }
+
+    public record CollectStoreDuesRequest(
+            @NotBlank(message = "mode is required") String mode,
+            @NotNull(message = "amount is required")
+            @DecimalMin(value = "0.01", message = "amount must be positive") BigDecimal amount,
+            @JsonProperty("reference_no") String referenceNo) {
+    }
+
+    public record CollectStoreDuesResultDto(
+            @JsonProperty("allocated_amount") BigDecimal allocatedAmount,
+            @JsonProperty("bills_updated") int billsUpdated,
+            @JsonProperty("remaining_store_due") BigDecimal remainingStoreDue) {
+    }
+
+    public record LastOrderLineDto(
+            @JsonProperty("inventory_id") UUID inventoryId,
+            int qty) {
+    }
+
+    public record LastOrderDto(
+            @JsonProperty("bill_number") String billNumber,
+            @JsonProperty("billed_at") OffsetDateTime billedAt,
+            List<LastOrderLineDto> items) {
+    }
+
+    public record FieldExpenseDto(
+            UUID id,
+            @JsonProperty("worker_id") UUID workerId,
+            @JsonProperty("expense_date") String expenseDate,
+            String category,
+            BigDecimal amount,
+            String notes,
+            @JsonProperty("created_at") OffsetDateTime createdAt) {
+    }
+
+    public record CreateExpenseRequest(
+            @NotBlank(message = "category is required") String category,
+            @NotNull(message = "amount is required")
+            @DecimalMin(value = "0.01", message = "amount must be positive") BigDecimal amount,
+            String notes) {
     }
 
     public record SettlementPaymentRowDto(
@@ -190,8 +301,13 @@ public final class PartnerDtos {
             @JsonProperty("cheque_collected") BigDecimal chequeCollected,
             @JsonProperty("credit_logged") BigDecimal creditLogged,
             @JsonProperty("total_collected") BigDecimal totalCollected,
+            @JsonProperty("expenses_total") BigDecimal expensesTotal,
+            @JsonProperty("net_cash_to_handover") BigDecimal netCashToHandover,
+            @JsonProperty("handover_status") String handoverStatus,
+            @JsonProperty("handover_received_cash") BigDecimal handoverReceivedCash,
             @JsonProperty("pending_due_total") BigDecimal pendingDueTotal,
             @JsonProperty("returns_qty") int returnsQty,
-            List<SettlementPaymentRowDto> payments) {
+            List<SettlementPaymentRowDto> payments,
+            List<FieldExpenseDto> expenses) {
     }
 }

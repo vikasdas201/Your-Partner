@@ -81,12 +81,20 @@ export default function AdminDashboardScreen() {
                         <Text style={styles.eyebrow}>Your Partner · Admin</Text>
                         <Text style={styles.title}>{profile?.full_name ?? 'Overview'}</Text>
                     </View>
-                    <Pressable
-                        style={styles.logoutBtn}
-                        onPress={() => router.push('/profile')}
-                    >
-                        <Text style={styles.logoutText}>Profile</Text>
-                    </Pressable>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <Pressable
+                            style={styles.logoutBtn}
+                            onPress={() => router.push('/(admin)/settings')}
+                        >
+                            <Text style={styles.logoutText}>Settings</Text>
+                        </Pressable>
+                        <Pressable
+                            style={styles.logoutBtn}
+                            onPress={() => router.push('/profile')}
+                        >
+                            <Text style={styles.logoutText}>Profile</Text>
+                        </Pressable>
+                    </View>
                 </View>
 
                 {error && (

@@ -23,6 +23,7 @@ import {
     DarkPalette,
     LightPalette,
 } from '../constants/enterpriseTheme';
+import { LANGUAGE_OPTIONS, useT } from '../i18n';
 import {
     changeMyPassword,
     fetchSessionMe,
@@ -30,6 +31,7 @@ import {
     updateMyProfile,
 } from '../lib/auth';
 import { usePartnerStore } from '../store/usePartnerStore';
+import { useSettingsStore } from '../store/useSettingsStore';
 import type { UserRole } from '../types/partner';
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -58,6 +60,20 @@ export default function ProfileScreen() {
     const lastSyncedAt = usePartnerStore((state) => state.lastSyncedAt);
     const flushQueue = usePartnerStore((state) => state.flushQueue);
     const clearQueue = usePartnerStore((state) => state.clearQueue);
+    const removeQueueItem = usePartnerStore((state) => state.removeQueueItem);
+    const retryQueueItem = usePartnerStore((state) => state.retryQueueItem);
+    const retryAllFailed = usePartnerStore((state) => state.retryAllFailed);
+
+    const t = useT();
+    const language = useSettingsStore((state) => state.language);
+    const setLanguage = useSettingsStore((state) => state.setLanguage);
+    const biometricEnabled = useSettingsStore((state) => state.biometricEnabled);
+    const setBiometricEnabled = useSettingsStore((state) => state.setBiometricEnabled);
+    const pinCode = useSettingsStore((state) => state.pinCode);
+    const setPinCode = useSettingsStore((state) => state.setPinCode);
+
+    const [pinModal, setPinModal] = useState(false);
+    const [pinDraft, setPinDraft] = useState('');
 
     const isDark = profile?.role === 'admin';
     const c = isDark ? DarkPalette : LightPalette;
@@ -409,6 +425,141 @@ export default function ProfileScreen() {
                     )}
                 </View>
 
+                {/* Preferences: Language & App Lock */}
+                <View
+                    style={[
+                        styles.card,
+                        { backgroundColor: cardBg, borderColor: c.border },
+                        !isDark && cardElevation,
+                    ]}
+                >
+                    <Text style={[styles.sectionLabel, { color: c.textMuted }]}>
+                        {t('language')} &amp; {t('appLock')}
+                    </Text>
+
+                    <View style={[styles.rowBetween, { flexWrap: 'wrap', gap: 8 }]}>
+                        <Text style={[styles.infoLabel, { color: c.text }]}>{t('language')}</Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                            {LANGUAGE_OPTIONS.map((opt) => {
+                                const active = language === opt.code;
+                                return (
+                                    <Pressable
+                                        key={opt.code}
+                                        onPress={() => setLanguage(opt.code)}
+                                        style={[
+                                            styles.pill,
+                                            {
+                                                backgroundColor: active ? c.primarySoft : inputBg,
+                                                borderColor: active ? c.primary : c.border,
+                                                paddingHorizontal: 12,
+                                                paddingVertical: 5,
+                                            },
+                                        ]}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.pillText,
+                                                { color: active ? c.primaryText : c.textMuted },
+                                            ]}
+                                        >
+                                            {opt.label}
+                                        </Text>
+                                    </Pressable>
+                                );
+                            })}
+                        </View>
+                    </View>
+
+                    <View style={styles.rowBetween}>
+                        <Text style={[styles.infoLabel, { color: c.text }]}>
+                            {t('biometricLock')}
+                        </Text>
+                        <Pressable
+                            onPress={() => setBiometricEnabled(!biometricEnabled)}
+                            style={[
+                                styles.pill,
+                                {
+                                    backgroundColor: biometricEnabled ? c.primarySoft : inputBg,
+                                    borderColor: biometricEnabled ? c.primary : c.border,
+                                    paddingHorizontal: 12,
+                                    paddingVertical: 5,
+                                },
+                            ]}
+                        >
+                            <Text
+                                style={[
+                                    styles.pillText,
+                                    { color: biometricEnabled ? c.primaryText : c.textMuted },
+                                ]}
+                            >
+                                {biometricEnabled ? 'ON' : 'OFF'}
+                            </Text>
+                        </Pressable>
+                    </View>
+
+                    <View style={styles.rowBetween}>
+                        <Text style={[styles.infoLabel, { color: c.text }]}>{t('pinLock')}</Text>
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <Pressable
+                                onPress={() => {
+                                    setPinDraft('');
+                                    setPinModal(true);
+                                }}
+                                style={[
+                                    styles.pill,
+                                    {
+                                        backgroundColor: pinCode ? c.primarySoft : inputBg,
+                                        borderColor: pinCode ? c.primary : c.border,
+                                        paddingHorizontal: 12,
+                                        paddingVertical: 5,
+                                    },
+                                ]}
+                            >
+                                <Text
+                                    style={[
+                                        styles.pillText,
+                                        { color: pinCode ? c.primaryText : c.textMuted },
+                                    ]}
+                                >
+                                    {pinCode ? 'Change PIN' : 'Set PIN'}
+                                </Text>
+                            </Pressable>
+                            {pinCode ? (
+                                <Pressable
+                                    onPress={() => setPinCode(null)}
+                                    style={[
+                                        styles.pill,
+                                        {
+                                            backgroundColor: c.dangerSoft,
+                                            borderColor: c.dangerBorder,
+                                            paddingHorizontal: 10,
+                                            paddingVertical: 5,
+                                        },
+                                    ]}
+                                >
+                                    <Text style={[styles.pillText, { color: c.dangerText }]}>
+                                        Off
+                                    </Text>
+                                </Pressable>
+                            ) : null}
+                        </View>
+                    </View>
+
+                    {profile?.role === 'admin' ? (
+                        <Pressable
+                            style={[
+                                styles.secondaryBtn,
+                                { backgroundColor: inputBg, borderColor: c.border, marginTop: 4 },
+                            ]}
+                            onPress={() => router.push('/(admin)/settings')}
+                        >
+                            <Text style={[styles.secondaryBtnText, { color: c.primaryText }]}>
+                                {t('businessProfile')} →
+                            </Text>
+                        </Pressable>
+                    ) : null}
+                </View>
+
                 {/* Offline Sync & Queue */}
                 <View
                     style={[
@@ -419,7 +570,7 @@ export default function ProfileScreen() {
                 >
                     <View style={styles.rowBetween}>
                         <Text style={[styles.sectionLabel, { color: c.textMuted }]}>
-                            Offline Sync &amp; Queue
+                            {t('offlineQueue')}
                         </Text>
                         <Text
                             style={[
@@ -446,6 +597,83 @@ export default function ProfileScreen() {
                             Last error: {lastSyncError}
                         </Text>
                     ) : null}
+
+                    {queue.length > 0 ? (
+                        <View style={{ gap: 8 }}>
+                            {queue.map((item) => (
+                                <View
+                                    key={item.id}
+                                    style={[
+                                        styles.routeRow,
+                                        {
+                                            backgroundColor: item.failed ? c.dangerSoft : inputBg,
+                                            borderColor: item.failed ? c.dangerBorder : c.border,
+                                            flexDirection: 'column',
+                                            alignItems: 'stretch',
+                                            gap: 6,
+                                        },
+                                    ]}
+                                >
+                                    <View style={styles.rowBetween}>
+                                        <Text style={[styles.routeCode, { color: c.text, fontSize: 12 }]}>
+                                            {item.type}
+                                        </Text>
+                                        <Text
+                                            style={{
+                                                fontSize: 11,
+                                                fontWeight: '700',
+                                                color: item.failed ? c.dangerText : c.warningText,
+                                            }}
+                                        >
+                                            {item.failed
+                                                ? 'FAILED'
+                                                : `Try ${(item.attempts ?? 0) + 1}`}
+                                        </Text>
+                                    </View>
+                                    {item.lastError ? (
+                                        <Text style={[styles.errNote, { color: c.dangerText }]}>
+                                            {item.lastError}
+                                        </Text>
+                                    ) : null}
+                                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                                        <Pressable
+                                            onPress={() => retryQueueItem(item.id)}
+                                            style={[
+                                                styles.pill,
+                                                {
+                                                    backgroundColor: c.primarySoft,
+                                                    borderColor: c.primaryBorder,
+                                                    paddingHorizontal: 10,
+                                                    paddingVertical: 4,
+                                                },
+                                            ]}
+                                        >
+                                            <Text style={[styles.pillText, { color: c.primaryText }]}>
+                                                {t('retry')}
+                                            </Text>
+                                        </Pressable>
+                                        <Pressable
+                                            onPress={() => removeQueueItem(item.id)}
+                                            style={[
+                                                styles.pill,
+                                                {
+                                                    backgroundColor: c.dangerSoft,
+                                                    borderColor: c.dangerBorder,
+                                                    paddingHorizontal: 10,
+                                                    paddingVertical: 4,
+                                                },
+                                            ]}
+                                        >
+                                            <Text style={[styles.pillText, { color: c.dangerText }]}>
+                                                {t('discard')}
+                                            </Text>
+                                        </Pressable>
+                                    </View>
+                                </View>
+                            ))}
+                        </View>
+                    ) : null}
+
                     <View style={styles.actionsRow}>
                         <Pressable
                             style={[
@@ -453,14 +681,20 @@ export default function ProfileScreen() {
                                 { backgroundColor: c.primary },
                                 (queue.length === 0 || isSyncing) && styles.disabled,
                             ]}
-                            onPress={handleSyncNow}
+                            onPress={async () => {
+                                if (queue.some((q) => q.failed)) {
+                                    await retryAllFailed();
+                                } else {
+                                    await handleSyncNow();
+                                }
+                            }}
                             disabled={queue.length === 0 || isSyncing}
                         >
                             {isSyncing ? (
                                 <ActivityIndicator size="small" color={primaryTextOnBtn} />
                             ) : (
                                 <Text style={[styles.primaryBtnText, { color: primaryTextOnBtn }]}>
-                                    Sync Now
+                                    {t('syncNow')}
                                 </Text>
                             )}
                         </Pressable>
@@ -476,7 +710,7 @@ export default function ProfileScreen() {
                                 onPress={handleClearQueue}
                             >
                                 <Text style={[styles.secondaryBtnText, { color: c.dangerText }]}>
-                                    Discard
+                                    {t('discard')}
                                 </Text>
                             </Pressable>
                         )}
@@ -671,6 +905,67 @@ export default function ProfileScreen() {
                                         Update
                                     </Text>
                                 )}
+                            </Pressable>
+                        </View>
+                    </View>
+                </KeyboardAvoidingView>
+            </Modal>
+
+            {/* Set 4-Digit PIN Modal */}
+            <Modal visible={pinModal} transparent animationType="fade" onRequestClose={() => setPinModal(false)}>
+                <KeyboardAvoidingView
+                    style={styles.overlay}
+                    behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+                >
+                    <View style={[styles.modalCard, { backgroundColor: cardBg, borderColor: c.border }]}>
+                        <Text style={[styles.modalTitle, { color: c.text }]}>Set 4-Digit App PIN</Text>
+                        <TextInput
+                            style={[
+                                styles.input,
+                                {
+                                    backgroundColor: inputBg,
+                                    color: c.text,
+                                    borderColor: c.border,
+                                    fontSize: 22,
+                                    textAlign: 'center',
+                                    letterSpacing: 8,
+                                },
+                            ]}
+                            value={pinDraft}
+                            onChangeText={(txt) => setPinDraft(txt.replace(/[^\d]/g, '').slice(0, 4))}
+                            placeholder="••••"
+                            placeholderTextColor={c.textFaint}
+                            keyboardType="number-pad"
+                            secureTextEntry
+                            maxLength={4}
+                        />
+                        <View style={styles.actionsRow}>
+                            <Pressable
+                                style={[
+                                    styles.secondaryBtn,
+                                    { backgroundColor: inputBg, borderColor: c.border },
+                                ]}
+                                onPress={() => setPinModal(false)}
+                            >
+                                <Text style={[styles.secondaryBtnText, { color: c.text }]}>
+                                    {t('cancel')}
+                                </Text>
+                            </Pressable>
+                            <Pressable
+                                style={[styles.primaryBtn, { backgroundColor: c.primary }]}
+                                onPress={() => {
+                                    if (pinDraft.length !== 4) {
+                                        Alert.alert('Invalid PIN', 'Enter exactly 4 digits.');
+                                        return;
+                                    }
+                                    setPinCode(pinDraft);
+                                    setPinModal(false);
+                                    Alert.alert('PIN Enabled', 'App will lock when backgrounded.');
+                                }}
+                            >
+                                <Text style={[styles.primaryBtnText, { color: primaryTextOnBtn }]}>
+                                    {t('save')}
+                                </Text>
                             </Pressable>
                         </View>
                     </View>

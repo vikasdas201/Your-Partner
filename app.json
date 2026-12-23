@@ -42,6 +42,19 @@
           "locationWhenInUsePermission": "Your Partner uses your location to pin store addresses on your delivery route."
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Your Partner uses the camera to scan product barcodes and photograph invoices or proof of delivery."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Your Partner to use Face ID to unlock the app."
+        }
+      ],
+      "expo-notifications",
       "expo-sharing"
     ],
     "experiments": {

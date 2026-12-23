@@ -5,10 +5,12 @@ import {
     ActivityIndicator,
     Alert,
     FlatList,
+    Modal,
     Pressable,
     RefreshControl,
     StyleSheet,
     Text,
+    TextInput,
     View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -16,9 +18,11 @@ import { OrderFooter } from '../../components/AppFooter';
 import { cardElevation, LightPalette } from '../../constants/enterpriseTheme';
 import { exportAndShareBillPdf } from '../../lib/billPdf';
 import {
+    cancelBill,
     fetchBillDetail,
     fetchBillsByRoute,
     formatCurrency,
+    generateClientSyncId,
 } from '../../lib/partnerApi';
 import { usePartnerStore } from '../../store/usePartnerStore';
 import type { BillSummary } from '../../types/partner';
@@ -34,11 +38,15 @@ export default function OrderBoyBillsScreen() {
     const lastSyncError = usePartnerStore((state) => state.lastSyncError);
     const flushQueue = usePartnerStore((state) => state.flushQueue);
 
+    const enqueueAction = usePartnerStore((state) => state.enqueueAction);
     const [bills, setBills] = useState<BillSummary[]>([]);
     const [filter, setFilter] = useState<BillFilter>('all');
     const [loading, setLoading] = useState(Boolean(selectedRoute));
     const [error, setError] = useState<string | null>(null);
     const [exportingId, setExportingId] = useState<string | null>(null);
+    const [cancelTarget, setCancelTarget] = useState<BillSummary | null>(null);
+    const [cancelReason, setCancelReason] = useState('');
+    const [cancelling, setCancelling] = useState(false);
 
     const loadBills = useCallback(async () => {
         if (!selectedRoute) {
@@ -102,11 +110,15 @@ export default function OrderBoyBillsScreen() {
                 storeGstin: detail.store_gstin,
                 storeAddress: detail.store_address,
                 salespersonName: profile?.full_name ?? 'Order Boy',
+                status: detail.status,
                 subtotal: Number(detail.subtotal),
                 discountTotal: Number(detail.discount_total),
                 cgstTotal: Number(detail.cgst_total),
                 sgstTotal: Number(detail.sgst_total),
                 grandTotal: Number(detail.grand_total),
+                paidAmount: Number(detail.paid_amount),
+                podReceiverName: detail.pod_receiver_name,
+                cancelReason: detail.cancel_reason,
                 lines: detail.items.map((it) => ({
                     name: it.name,
                     sku: it.sku,
@@ -273,13 +285,104 @@ export default function OrderBoyBillsScreen() {
                                 {isExporting ? (
                                     <ActivityIndicator size="small" color={LightPalette.primary} />
                                 ) : (
-                                    <Text style={styles.pdfHint}>Share PDF →</Text>
+                                    <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+                                        {item.status !== 'cancelled' ? (
+                                            <Pressable
+                                                onPress={() => {
+                                                    setCancelTarget(item);
+                                                    setCancelReason('');
+                                                }}
+                                            >
+                                                <Text style={{ color: '#dc2626', fontSize: 12, fontWeight: '700' }}>
+                                                    Cancel Bill
+                                                </Text>
+                                            </Pressable>
+                                        ) : null}
+                                        <Text style={styles.pdfHint}>Share PDF →</Text>
+                                    </View>
                                 )}
                             </View>
                         </Pressable>
                     );
                 }}
             />
+
+            <Modal
+                visible={Boolean(cancelTarget)}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setCancelTarget(null)}
+            >
+                <View style={{ flex: 1, backgroundColor: 'rgba(15,23,42,0.55)', justifyContent: 'center', padding: 20 }}>
+                    <View style={{ backgroundColor: '#ffffff', borderRadius: 16, padding: 18, gap: 12 }}>
+                        <Text style={{ fontSize: 17, fontWeight: '800', color: LightPalette.ink }}>
+                            Cancel {cancelTarget?.bill_number}?
+                        </Text>
+                        <Text style={{ fontSize: 12, color: LightPalette.textMuted }}>
+                            Stock will be restored and unpaid credit reversed automatically.
+                        </Text>
+                        <TextInput
+                            style={{
+                                borderWidth: 1,
+                                borderColor: LightPalette.border,
+                                borderRadius: 12,
+                                paddingHorizontal: 12,
+                                paddingVertical: 10,
+                                fontSize: 14,
+                                color: LightPalette.ink,
+                            }}
+                            value={cancelReason}
+                            onChangeText={setCancelReason}
+                            placeholder="Reason (e.g. Duplicate order, store closed)"
+                        />
+                        <View style={{ flexDirection: 'row', gap: 10 }}>
+                            <Pressable
+                                style={{ flex: 1, paddingVertical: 11, borderRadius: 10, borderWidth: 1, borderColor: LightPalette.border, alignItems: 'center' }}
+                                onPress={() => setCancelTarget(null)}
+                            >
+                                <Text style={{ color: LightPalette.textMuted, fontWeight: '700' }}>Back</Text>
+                            </Pressable>
+                            <Pressable
+                                style={{ flex: 1, paddingVertical: 11, borderRadius: 10, backgroundColor: '#dc2626', alignItems: 'center' }}
+                                disabled={cancelling}
+                                onPress={async () => {
+                                    if (!cancelTarget) return;
+                                    if (!cancelReason.trim()) {
+                                        Alert.alert('Reason Required', 'Enter why this bill is being cancelled.');
+                                        return;
+                                    }
+                                    setCancelling(true);
+                                    try {
+                                        await cancelBill(cancelTarget.id, cancelReason.trim());
+                                        setBills((prev) =>
+                                            prev.map((b) =>
+                                                b.id === cancelTarget.id ? { ...b, status: 'cancelled' } : b
+                                            )
+                                        );
+                                        setCancelTarget(null);
+                                        Alert.alert('Cancelled', 'Bill voided, stock & credit restored.');
+                                    } catch {
+                                        enqueueAction({
+                                            id: generateClientSyncId('cancel'),
+                                            type: 'CANCEL_BILL',
+                                            createdAt: new Date().toISOString(),
+                                            payload: { bill_id: cancelTarget.id, reason: cancelReason.trim() },
+                                        });
+                                        setCancelTarget(null);
+                                        Alert.alert('Queued Offline', 'Cancellation saved offline.');
+                                    } finally {
+                                        setCancelling(false);
+                                    }
+                                }}
+                            >
+                                <Text style={{ color: '#ffffff', fontWeight: '800' }}>
+                                    {cancelling ? 'Cancelling...' : 'Confirm Cancel'}
+                                </Text>
+                            </Pressable>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
 
             {queue.length === 0 && (
                 <View style={styles.bottomSyncBar}>

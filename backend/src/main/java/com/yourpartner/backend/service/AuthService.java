@@ -141,6 +141,20 @@ public class AuthService {
                 nextHash, userId);
     }
 
+    public void registerPushToken(UUID userId, String token, String platform) {
+        String cleanPlatform = (platform == null || platform.isBlank()) ? "android" : platform.trim().toLowerCase();
+        jdbc.update(
+                """
+                INSERT INTO public.push_tokens (user_id, expo_push_token, platform, updated_at)
+                VALUES (?, ?, ?, NOW())
+                ON CONFLICT (expo_push_token) DO UPDATE SET
+                  user_id = EXCLUDED.user_id,
+                  platform = EXCLUDED.platform,
+                  updated_at = NOW()
+                """,
+                userId, token.trim(), cleanPlatform);
+    }
+
     public ProfileDto fetchActiveProfile(UUID userId) {
         ProfileDto profile;
         try {

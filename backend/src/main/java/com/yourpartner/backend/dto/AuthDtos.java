@@ -63,4 +63,10 @@ public final class AuthDtos {
             @jakarta.validation.constraints.Size(min = 6, message = "New password must be at least 6 characters")
             @JsonProperty("new_password") String newPassword) {
     }
+
+    public record PushTokenRequest(
+            @NotBlank(message = "expo_push_token is required")
+            @JsonProperty("expo_push_token") String expoPushToken,
+            String platform) {
+    }
 }
